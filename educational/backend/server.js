@@ -633,7 +633,8 @@ const loadAdminConfig = () => {
         : { email: SUPER_ADMIN_EMAIL, name: 'thangaraj anand', claimedAt: new Date().toISOString() };
       return {
         superAdmin,
-        normalAdmins: Array.isArray(parsed.normalAdmins) ? parsed.normalAdmins : []
+        normalAdmins: Array.isArray(parsed.normalAdmins) ? parsed.normalAdmins : [],
+        amsAllowedUsers: Array.isArray(parsed.amsAllowedUsers) ? parsed.amsAllowedUsers : []
       };
     }
   } catch (e) {
@@ -641,9 +642,64 @@ const loadAdminConfig = () => {
   }
   return {
     superAdmin: { email: SUPER_ADMIN_EMAIL, name: 'thangaraj anand', claimedAt: new Date().toISOString() },
-    normalAdmins: []
+    normalAdmins: [],
+    amsAllowedUsers: []
   };
 };
+
+const syncAdminConfigToSupabase = async (config) => {
+  if (!supabaseAdminClient) return;
+  try {
+    const payload = Buffer.from(JSON.stringify(config, null, 2), 'utf8');
+    await supabaseAdminClient.storage
+      .from('shared-files')
+      .upload('_system/admin-config.json', payload, {
+        contentType: 'application/json',
+        upsert: true
+      });
+  } catch (err) {
+    console.warn('[Admin] Supabase admin-config sync skipped:', err?.message || err);
+  }
+};
+
+const hydrateAdminConfigFromSupabase = async () => {
+  if (!supabaseAdminClient) return;
+  try {
+    const { data, error } = await supabaseAdminClient.storage
+      .from('shared-files')
+      .download('_system/admin-config.json');
+    if (!error && data) {
+      const text = await data.text();
+      const parsed = JSON.parse(text);
+      const local = loadAdminConfig();
+      const mergedNormal = [...local.normalAdmins];
+      for (const item of Array.isArray(parsed.normalAdmins) ? parsed.normalAdmins : []) {
+        if (item?.email && !mergedNormal.some(a => a.email?.toLowerCase() === item.email.toLowerCase())) {
+          mergedNormal.push(item);
+        }
+      }
+      const mergedAms = [...local.amsAllowedUsers];
+      for (const item of Array.isArray(parsed.amsAllowedUsers) ? parsed.amsAllowedUsers : []) {
+        if (item?.email && !mergedAms.some(u => u.email?.toLowerCase() === item.email.toLowerCase())) {
+          mergedAms.push(item);
+        }
+      }
+      const merged = {
+        superAdmin: parsed.superAdmin?.email ? parsed.superAdmin : local.superAdmin,
+        normalAdmins: mergedNormal,
+        amsAllowedUsers: mergedAms
+      };
+      if (!fsSync.existsSync(fileStoreDirectory)) {
+        fsSync.mkdirSync(fileStoreDirectory, { recursive: true });
+      }
+      fsSync.writeFileSync(adminConfigStorePath, JSON.stringify(merged, null, 2), 'utf8');
+    }
+  } catch {
+    // ignore if not yet stored in Supabase
+  }
+};
+
+hydrateAdminConfigFromSupabase();
 
 const saveAdminConfig = (config) => {
   try {
@@ -651,6 +707,7 @@ const saveAdminConfig = (config) => {
       fsSync.mkdirSync(fileStoreDirectory, { recursive: true });
     }
     fsSync.writeFileSync(adminConfigStorePath, JSON.stringify(config, null, 2), 'utf8');
+    syncAdminConfigToSupabase(config);
   } catch (e) {
     console.error('[Admin] Error saving admin-config.json:', e);
   }
@@ -685,6 +742,14 @@ const isSuperAdminEmail = (email) => {
   if (lower === SUPER_ADMIN_EMAIL) return true;
   const config = loadAdminConfig();
   return Boolean(config.superAdmin?.email && config.superAdmin.email.toLowerCase().trim() === lower);
+};
+
+const hasAmsAccessEmail = (email) => {
+  if (!email) return false;
+  const lower = email.toLowerCase().trim();
+  if (isSuperAdminEmail(lower)) return true;
+  const config = loadAdminConfig();
+  return config.amsAllowedUsers.some((u) => u?.email && u.email.toLowerCase().trim() === lower);
 };
 
 const publicFileRecord = (file, requesterId = null, requesterEmail = null) => {
@@ -844,7 +909,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'x-api-key', 'X-Requested-With', 'Accept']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'x-api-key', 'X-User-Email', 'x-user-email', 'X-Requested-With', 'Accept']
 }));
 
 // Security Audit Logger
@@ -891,12 +956,15 @@ app.get('/api/admin/roles', (req, res) => {
   const email = req.query.email ? String(req.query.email).toLowerCase().trim() : '';
   const isSuper = isSuperAdminEmail(email);
   const isAdmin = isAdminEmail(email);
+  const hasAmsAccess = hasAmsAccessEmail(email);
 
   res.json({
     superAdmin: config.superAdmin,
     normalAdmins: config.normalAdmins,
+    amsAllowedUsers: config.amsAllowedUsers,
     isSuperAdmin: isSuper,
-    isAdmin: isAdmin
+    isAdmin: isAdmin,
+    hasAmsAccess
   });
 });
 
@@ -920,20 +988,25 @@ app.post('/api/admin/claim-super-admin', (req, res) => {
       success: true,
       isSuperAdmin: true,
       isAdmin: true,
+      hasAmsAccess: true,
       superAdmin: config.superAdmin,
-      normalAdmins: config.normalAdmins
+      normalAdmins: config.normalAdmins,
+      amsAllowedUsers: config.amsAllowedUsers
     });
   }
 
   const isSuper = isSuperAdminEmail(lowerEmail);
   const isAdmin = isAdminEmail(lowerEmail);
+  const hasAmsAccess = hasAmsAccessEmail(lowerEmail);
 
   res.json({
     success: true,
     isSuperAdmin: isSuper,
     isAdmin: isAdmin,
+    hasAmsAccess,
     superAdmin: config.superAdmin,
-    normalAdmins: config.normalAdmins
+    normalAdmins: config.normalAdmins,
+    amsAllowedUsers: config.amsAllowedUsers
   });
 });
 
@@ -992,7 +1065,85 @@ app.post('/api/admin/remove-normal-admin', (req, res) => {
     success: true,
     message: `Removed Administrator access from ${lowerEmail}`,
     superAdmin: config.superAdmin,
-    normalAdmins: config.normalAdmins
+    normalAdmins: config.normalAdmins,
+    amsAllowedUsers: config.amsAllowedUsers
+  });
+});
+
+app.post('/api/admin/grant-ams-access', async (req, res) => {
+  const tokenUser = await getUserFromRequest(req);
+  const { requesterEmail, email, name } = req.body || {};
+  const effectiveRequester = tokenUser?.email || requesterEmail;
+
+  if (!effectiveRequester || !isSuperAdminEmail(effectiveRequester)) {
+    return res.status(403).json({ error: 'Only the Super Admin can grant AMS hardware access.' });
+  }
+
+  if (!email || typeof email !== 'string' || !email.includes('@')) {
+    return res.status(400).json({ error: 'Valid user email address is required.' });
+  }
+
+  const lowerEmail = email.toLowerCase().trim();
+  const config = loadAdminConfig();
+
+  if (isSuperAdminEmail(lowerEmail)) {
+    return res.json({
+      success: true,
+      message: 'Super Admin already has full AMS access by default.',
+      amsAllowedUsers: config.amsAllowedUsers
+    });
+  }
+
+  const existingIndex = config.amsAllowedUsers.findIndex(
+    (u) => u?.email && u.email.toLowerCase().trim() === lowerEmail
+  );
+
+  if (existingIndex === -1) {
+    config.amsAllowedUsers.push({
+      email: lowerEmail,
+      name: (name && String(name).trim()) || lowerEmail.split('@')[0],
+      grantedBy: effectiveRequester,
+      grantedAt: new Date().toISOString()
+    });
+  } else if (name && String(name).trim()) {
+    config.amsAllowedUsers[existingIndex].name = String(name).trim();
+  }
+
+  saveAdminConfig(config);
+  logSecurityEvent('AMS_ACCESS_GRANTED', { target: lowerEmail, by: effectiveRequester }, req);
+
+  res.json({
+    success: true,
+    message: `Granted AMS hardware & block coding access to ${lowerEmail}`,
+    amsAllowedUsers: config.amsAllowedUsers
+  });
+});
+
+app.post('/api/admin/revoke-ams-access', async (req, res) => {
+  const tokenUser = await getUserFromRequest(req);
+  const { requesterEmail, email } = req.body || {};
+  const effectiveRequester = tokenUser?.email || requesterEmail;
+
+  if (!effectiveRequester || !isSuperAdminEmail(effectiveRequester)) {
+    return res.status(403).json({ error: 'Only the Super Admin can revoke AMS hardware access.' });
+  }
+
+  if (!email || typeof email !== 'string') {
+    return res.status(400).json({ error: 'Email address is required.' });
+  }
+
+  const lowerEmail = email.toLowerCase().trim();
+  const config = loadAdminConfig();
+  config.amsAllowedUsers = config.amsAllowedUsers.filter(
+    (u) => u?.email && u.email.toLowerCase().trim() !== lowerEmail
+  );
+  saveAdminConfig(config);
+  logSecurityEvent('AMS_ACCESS_REVOKED', { target: lowerEmail, by: effectiveRequester }, req);
+
+  res.json({
+    success: true,
+    message: `Revoked AMS access from ${lowerEmail}`,
+    amsAllowedUsers: config.amsAllowedUsers
   });
 });
 
@@ -3870,6 +4021,450 @@ app.put('/api/v1/assets/:id', async (req, res) => {
     message: `Asset ${id} reassigned to category "${asset.category}".`,
     asset
   });
+});
+
+// ==========================================
+// AMS (AUTONOMOUS MOBILITY SYSTEM) VEHICLE, HARDWARE & BLOCK CODING API
+// Restricted to SuperAdmin + users explicitly granted AMS access (or x-api-key for vehicle hardware)
+// ==========================================
+
+const AMS_SPEED_PRESETS = {
+  LOW: { level: 'LOW', label: 'Low', pwm: 90, dutyPercent: 35, targetRpm: 60, speedKmh: 2.5 },
+  MED: { level: 'MED', label: 'Med', pwm: 166, dutyPercent: 65, targetRpm: 120, speedKmh: 5.5 },
+  HIGH: { level: 'HIGH', label: 'High', pwm: 255, dutyPercent: 100, targetRpm: 200, speedKmh: 10.0 }
+};
+
+const AMS_VALID_DIRECTIONS = ['FORWARD', 'BACKWARD', 'LEFT', 'RIGHT', 'STOP'];
+const amsStatePath = path.join(fileStoreDirectory, 'ams-state.json');
+
+const buildAmsHardwarePins = (direction, speedLevel, ledOn, buzzerActive) => {
+  const preset = AMS_SPEED_PRESETS[speedLevel] || AMS_SPEED_PRESETS.MED;
+  const isMoving = direction !== 'STOP';
+  const activePwm = isMoving ? preset.pwm : 0;
+
+  let in1 = 0, in2 = 0, in3 = 0, in4 = 0;
+  let leftRpm = 0, rightRpm = 0;
+  let ena = activePwm, enb = activePwm;
+
+  switch (direction) {
+    case 'FORWARD':
+      in1 = 1; in2 = 0; in3 = 1; in4 = 0;
+      leftRpm = preset.targetRpm;
+      rightRpm = preset.targetRpm;
+      break;
+    case 'BACKWARD':
+      in1 = 0; in2 = 1; in3 = 0; in4 = 1;
+      leftRpm = -preset.targetRpm;
+      rightRpm = -preset.targetRpm;
+      break;
+    case 'LEFT':
+      in1 = 0; in2 = 1; in3 = 1; in4 = 0;
+      leftRpm = -Math.round(preset.targetRpm * 0.6);
+      rightRpm = preset.targetRpm;
+      ena = Math.round(activePwm * 0.65);
+      break;
+    case 'RIGHT':
+      in1 = 1; in2 = 0; in3 = 0; in4 = 1;
+      leftRpm = preset.targetRpm;
+      rightRpm = -Math.round(preset.targetRpm * 0.6);
+      enb = Math.round(activePwm * 0.65);
+      break;
+    default:
+      in1 = 0; in2 = 0; in3 = 0; in4 = 0;
+      ena = 0; enb = 0;
+      break;
+  }
+
+  return {
+    pins: {
+      IN1_LEFT_FWD: in1,
+      IN2_LEFT_REV: in2,
+      IN3_RIGHT_FWD: in3,
+      IN4_RIGHT_REV: in4,
+      ENA_PWM: ena,
+      ENB_PWM: enb,
+      LED_HEADLIGHT: ledOn ? 1 : 0,
+      BUZZER_HORN: buzzerActive ? 1 : 0
+    },
+    pwmDutyCycle: activePwm,
+    dutyPercent: isMoving ? preset.dutyPercent : 0,
+    leftMotorRpm: leftRpm,
+    rightMotorRpm: rightRpm,
+    speedKmh: isMoving ? preset.speedKmh : 0
+  };
+};
+
+const createDefaultAmsState = () => ({
+  vehicleId: 'AMS-ROVER-01',
+  vehicleName: 'Thambi AMS Hardware Rover',
+  firmwareVersion: 'v2.4.0-render',
+  connected: true,
+  direction: 'STOP',
+  speedLevel: 'MED',
+  pwmDutyCycle: 0,
+  dutyPercent: 0,
+  leftMotorRpm: 0,
+  rightMotorRpm: 0,
+  speedKmh: 0,
+  ledOn: false,
+  buzzerActive: false,
+  batteryPercent: 94,
+  obstacleDistanceCm: 145,
+  temperatureC: 36.2,
+  pins: buildAmsHardwarePins('STOP', 'MED', false, false).pins,
+  lastCommandBy: null,
+  lastCommandSource: 'system',
+  lastUpdatedAt: new Date().toISOString(),
+  commandHistory: [],
+  savedPrograms: [
+    {
+      id: 'preset-square-patrol',
+      name: 'Square Autonomous Patrol',
+      description: 'Drives a calibrated square loop using MED speed and turns.',
+      createdBy: SUPER_ADMIN_EMAIL,
+      updatedAt: new Date().toISOString(),
+      blocks: [
+        { id: 'b1', type: 'LED', state: 'ON' },
+        { id: 'b2', type: 'SET_SPEED', speed: 'MED' },
+        { id: 'b3', type: 'MOVE', direction: 'FORWARD', speed: 'MED', duration: 2 },
+        { id: 'b4', type: 'MOVE', direction: 'RIGHT', speed: 'LOW', duration: 1 },
+        { id: 'b5', type: 'MOVE', direction: 'FORWARD', speed: 'MED', duration: 2 },
+        { id: 'b6', type: 'STOP' },
+        { id: 'b7', type: 'LED', state: 'OFF' }
+      ]
+    }
+  ]
+});
+
+const loadAmsState = () => {
+  try {
+    if (fsSync.existsSync(amsStatePath)) {
+      const parsed = JSON.parse(fsSync.readFileSync(amsStatePath, 'utf8'));
+      const defaults = createDefaultAmsState();
+      return {
+        ...defaults,
+        ...parsed,
+        commandHistory: Array.isArray(parsed.commandHistory) ? parsed.commandHistory.slice(0, 50) : [],
+        savedPrograms: Array.isArray(parsed.savedPrograms) ? parsed.savedPrograms : defaults.savedPrograms
+      };
+    }
+  } catch (err) {
+    console.error('[AMS] Error loading ams-state.json:', err);
+  }
+  return createDefaultAmsState();
+};
+
+let amsState = loadAmsState();
+
+const saveAmsState = () => {
+  try {
+    if (!fsSync.existsSync(fileStoreDirectory)) {
+      fsSync.mkdirSync(fileStoreDirectory, { recursive: true });
+    }
+    fsSync.writeFileSync(amsStatePath, JSON.stringify(amsState, null, 2), 'utf8');
+  } catch (err) {
+    console.error('[AMS] Error saving ams-state.json:', err);
+  }
+};
+
+const authorizeAmsRequest = async (req) => {
+  const apiOwner = validateApiKey(req);
+  if (apiOwner) {
+    return { authorized: true, email: apiOwner.email, isApiKey: true, isSuperAdmin: false };
+  }
+
+  const token = getToken(req);
+  const tokenUser = await getUserFromRequest(req);
+  if (tokenUser?.email) {
+    const allowed = hasAmsAccessEmail(tokenUser.email);
+    return {
+      authorized: allowed,
+      email: tokenUser.email.toLowerCase(),
+      isApiKey: false,
+      isSuperAdmin: isSuperAdminEmail(tokenUser.email)
+    };
+  }
+
+  // If a token was supplied and Supabase is configured, reject invalid/expired tokens
+  if (token && (supabaseAdminClient || supabaseAnonClient)) {
+    return { authorized: false, email: null, isApiKey: false, isSuperAdmin: false };
+  }
+
+  const fallbackEmail = String(
+    req.headers['x-user-email'] || req.query?.email || req.body?.email || ''
+  ).trim().toLowerCase();
+
+  if (fallbackEmail) {
+    const allowed = hasAmsAccessEmail(fallbackEmail);
+    return {
+      authorized: allowed,
+      email: fallbackEmail,
+      isApiKey: false,
+      isSuperAdmin: isSuperAdminEmail(fallbackEmail)
+    };
+  }
+
+  return { authorized: false, email: null, isApiKey: false, isSuperAdmin: false };
+};
+
+const normalizeAmsDirection = (rawDir) => {
+  const val = String(rawDir || '').trim().toUpperCase();
+  if (val === 'FWD' || val === 'UP') return 'FORWARD';
+  if (val === 'REV' || val === 'BACK' || val === 'DOWN') return 'BACKWARD';
+  if (val === 'L') return 'LEFT';
+  if (val === 'R') return 'RIGHT';
+  if (AMS_VALID_DIRECTIONS.includes(val)) return val;
+  return null;
+};
+
+const normalizeAmsSpeed = (rawSpeed) => {
+  const val = String(rawSpeed || '').trim().toUpperCase();
+  if (val === 'MEDIUM') return 'MED';
+  if (val === 'LOW' || val === 'MED' || val === 'HIGH') return val;
+  return null;
+};
+
+app.get('/api/ams/access', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  return res.json({
+    hasAmsAccess: auth.authorized,
+    isSuperAdmin: auth.isSuperAdmin,
+    email: auth.email
+  });
+});
+
+app.get('/api/ams/status', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS access denied. Ask the Super Admin to grant permission.' });
+  }
+  return res.json({
+    success: true,
+    state: amsState,
+    speedPresets: AMS_SPEED_PRESETS,
+    serverTime: new Date().toISOString()
+  });
+});
+
+app.get('/api/ams/hardware/command', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS hardware access denied.' });
+  }
+  return res.json({
+    vehicleId: amsState.vehicleId,
+    direction: amsState.direction,
+    speed: amsState.speedLevel,
+    pwm: amsState.pwmDutyCycle,
+    dutyPercent: amsState.dutyPercent,
+    leftMotorRpm: amsState.leftMotorRpm,
+    rightMotorRpm: amsState.rightMotorRpm,
+    ledOn: amsState.ledOn,
+    buzzerActive: amsState.buzzerActive,
+    pins: amsState.pins,
+    timestamp: amsState.lastUpdatedAt
+  });
+});
+
+app.post('/api/ams/control', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS access denied. Ask the Super Admin to grant permission.' });
+  }
+
+  const { direction, speed, source, ledOn, buzzerActive, note } = req.body || {};
+  const nextDirection = direction !== undefined ? normalizeAmsDirection(direction) : amsState.direction;
+  if (direction !== undefined && !nextDirection) {
+    return res.status(400).json({ error: 'Invalid direction. Use FORWARD, BACKWARD, LEFT, RIGHT, or STOP.' });
+  }
+
+  const nextSpeed = speed !== undefined ? normalizeAmsSpeed(speed) : amsState.speedLevel;
+  if (speed !== undefined && !nextSpeed) {
+    return res.status(400).json({ error: 'Invalid speed. Use LOW, MED, or HIGH.' });
+  }
+
+  const nextLed = typeof ledOn === 'boolean' ? ledOn : amsState.ledOn;
+  const nextBuzzer = typeof buzzerActive === 'boolean' ? buzzerActive : amsState.buzzerActive;
+
+  const hw = buildAmsHardwarePins(nextDirection, nextSpeed, nextLed, nextBuzzer);
+  const now = new Date().toISOString();
+
+  amsState = {
+    ...amsState,
+    direction: nextDirection,
+    speedLevel: nextSpeed,
+    ledOn: nextLed,
+    buzzerActive: nextBuzzer,
+    pwmDutyCycle: hw.pwmDutyCycle,
+    dutyPercent: hw.dutyPercent,
+    leftMotorRpm: hw.leftMotorRpm,
+    rightMotorRpm: hw.rightMotorRpm,
+    speedKmh: hw.speedKmh,
+    pins: hw.pins,
+    lastCommandBy: auth.email || 'authorized-user',
+    lastCommandSource: String(source || 'manual'),
+    lastUpdatedAt: now
+  };
+
+  amsState.commandHistory = [
+    {
+      id: randomUUID(),
+      direction: nextDirection,
+      speed: nextSpeed,
+      pwm: hw.pwmDutyCycle,
+      source: amsState.lastCommandSource,
+      by: amsState.lastCommandBy,
+      note: note || '',
+      timestamp: now
+    },
+    ...amsState.commandHistory
+  ].slice(0, 50);
+
+  saveAmsState();
+
+  return res.json({
+    success: true,
+    state: amsState
+  });
+});
+
+app.post('/api/ams/stop', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS access denied.' });
+  }
+
+  const hw = buildAmsHardwarePins('STOP', amsState.speedLevel, amsState.ledOn, false);
+  const now = new Date().toISOString();
+  amsState = {
+    ...amsState,
+    direction: 'STOP',
+    buzzerActive: false,
+    pwmDutyCycle: 0,
+    dutyPercent: 0,
+    leftMotorRpm: 0,
+    rightMotorRpm: 0,
+    speedKmh: 0,
+    pins: hw.pins,
+    lastCommandBy: auth.email || 'authorized-user',
+    lastCommandSource: 'emergency-stop',
+    lastUpdatedAt: now
+  };
+  amsState.commandHistory = [
+    {
+      id: randomUUID(),
+      direction: 'STOP',
+      speed: amsState.speedLevel,
+      pwm: 0,
+      source: 'emergency-stop',
+      by: amsState.lastCommandBy,
+      note: 'Emergency Stop Triggered',
+      timestamp: now
+    },
+    ...amsState.commandHistory
+  ].slice(0, 50);
+
+  saveAmsState();
+  return res.json({ success: true, state: amsState });
+});
+
+app.post('/api/ams/hardware/telemetry', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS access denied.' });
+  }
+
+  const { batteryPercent, obstacleDistanceCm, temperatureC, connected, vehicleName } = req.body || {};
+  amsState = {
+    ...amsState,
+    ...(typeof batteryPercent === 'number' ? { batteryPercent: Math.max(0, Math.min(100, batteryPercent)) } : {}),
+    ...(typeof obstacleDistanceCm === 'number' ? { obstacleDistanceCm: Math.max(0, obstacleDistanceCm) } : {}),
+    ...(typeof temperatureC === 'number' ? { temperatureC } : {}),
+    ...(typeof connected === 'boolean' ? { connected } : {}),
+    ...(vehicleName ? { vehicleName: String(vehicleName).slice(0, 80) } : {}),
+    lastUpdatedAt: new Date().toISOString()
+  };
+
+  saveAmsState();
+  return res.json({ success: true, state: amsState });
+});
+
+app.get('/api/ams/blockcode/programs', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS access denied.' });
+  }
+  return res.json({ success: true, programs: amsState.savedPrograms });
+});
+
+app.post('/api/ams/blockcode/programs', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS access denied.' });
+  }
+
+  const { id, name, description, blocks } = req.body || {};
+  if (!name || !Array.isArray(blocks)) {
+    return res.status(400).json({ error: 'Program name and blocks array are required.' });
+  }
+
+  const cleanName = String(name).trim().slice(0, 80);
+  const now = new Date().toISOString();
+  const programId = id || `prog-${randomUUID().slice(0, 8)}`;
+
+  const record = {
+    id: programId,
+    name: cleanName,
+    description: String(description || '').slice(0, 200),
+    blocks,
+    createdBy: auth.email || 'authorized-user',
+    updatedAt: now
+  };
+
+  const existingIdx = amsState.savedPrograms.findIndex((p) => p.id === programId);
+  if (existingIdx >= 0) {
+    amsState.savedPrograms[existingIdx] = record;
+  } else {
+    amsState.savedPrograms = [record, ...amsState.savedPrograms].slice(0, 30);
+  }
+
+  saveAmsState();
+  return res.json({ success: true, program: record, programs: amsState.savedPrograms });
+});
+
+app.delete('/api/ams/blockcode/programs/:id', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS access denied.' });
+  }
+  const { id } = req.params;
+  amsState.savedPrograms = amsState.savedPrograms.filter((p) => p.id !== id);
+  saveAmsState();
+  return res.json({ success: true, programs: amsState.savedPrograms });
+});
+
+app.post('/api/ams/blockcode/log', async (req, res) => {
+  const auth = await authorizeAmsRequest(req);
+  if (!auth.authorized) {
+    return res.status(403).json({ error: 'AMS access denied.' });
+  }
+  const { programName, blockCount, status } = req.body || {};
+  const now = new Date().toISOString();
+  amsState.commandHistory = [
+    {
+      id: randomUUID(),
+      direction: amsState.direction,
+      speed: amsState.speedLevel,
+      pwm: amsState.pwmDutyCycle,
+      source: 'blockcode',
+      by: auth.email || 'authorized-user',
+      note: `Block Program "${programName || 'Untitled'}" (${blockCount || 0} blocks) — ${status || 'COMPLETED'}`,
+      timestamp: now
+    },
+    ...amsState.commandHistory
+  ].slice(0, 50);
+  saveAmsState();
+  return res.json({ success: true, commandHistory: amsState.commandHistory });
 });
 
 // A production build can be hosted by this same server. In development, Vite
