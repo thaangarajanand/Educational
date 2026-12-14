@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Brain, BookOpen, TrendingUp, User, MessageCircle, Database, Sparkles, Globe, Atom, GraduationCap, Menu, X, ChevronRight, ShieldCheck } from 'lucide-react';
+import { Brain, BookOpen, TrendingUp, User, MessageCircle, Database, Sparkles, Globe, Atom, GraduationCap, Menu, X, ChevronRight, ShieldCheck, Cpu } from 'lucide-react';
 import { getSelectedLanguage, setSelectedLanguage, t, Language } from '../lib/i18n';
 
 interface LayoutProps {
@@ -8,9 +8,10 @@ interface LayoutProps {
   currentPage: string;
   onPageChange: (page: string) => void;
   session?: any;
+  hasAmsAccess?: boolean;
 }
 
-export function Layout({ children, currentPage, onPageChange, session }: LayoutProps) {
+export function Layout({ children, currentPage, onPageChange, session, hasAmsAccess = false }: LayoutProps) {
   const [isGuest, setIsGuest] = useState(false);
   const [currentLang, setCurrentLang] = useState<Language>(getSelectedLanguage());
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -36,12 +37,14 @@ export function Layout({ children, currentPage, onPageChange, session }: LayoutP
   const isAdmin = isSuperAdmin || Boolean(session?.user?.user_metadata?.admin);
   const isApiKey = Boolean(session?.user?.user_metadata?.api_client);
   const showData = Boolean(isAdmin || isSuperAdmin || isApiKey);
+  const showAms = Boolean(hasAmsAccess || isSuperAdmin || session?.user?.user_metadata?.amsAccess);
 
   const navigationItems = [
     { id: 'chat', nameKey: 'nav_chat', defaultName: 'Thambi Robo AI', icon: MessageCircle },
     { id: 'lms', nameKey: 'nav_lms', defaultName: 'LMS Portal', icon: GraduationCap },
     { id: 'dashboard', nameKey: 'nav_dashboard', defaultName: 'Dashboard', icon: BookOpen },
     { id: 'simulator', nameKey: 'nav_simulator', defaultName: 'Simulator & Lab', icon: Atom },
+    { id: 'ams', nameKey: 'nav_ams', defaultName: 'AMS', icon: Cpu },
     { id: 'quiz', nameKey: 'nav_quiz', defaultName: 'Practice', icon: Brain },
     { id: 'data', nameKey: 'nav_data', defaultName: 'Data Hub', icon: Database },
     { id: 'manage-admins', nameKey: 'nav_manage_admins', defaultName: 'Manage Admins', icon: ShieldCheck },
@@ -50,6 +53,9 @@ export function Layout({ children, currentPage, onPageChange, session }: LayoutP
   ];
 
   const visibleNavigation = navigationItems.filter((item) => {
+    if (item.id === 'ams') {
+      return showAms;
+    }
     if (item.id === 'data') {
       return showData;
     }
