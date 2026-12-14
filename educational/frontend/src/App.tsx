@@ -21,7 +21,6 @@ import {
 import { Subject, Quiz, User, QuizResult } from './types';
 
 import { ManageAdminsPage } from './components/ManageAdminsPage';
-import { AmsPage } from './components/AmsPage';
 import { supabaseClient } from './lib/supabase';
 
 function App() {
@@ -36,11 +35,6 @@ function App() {
   const [isGuest] = useLocalStorage<boolean>('isGuest', false);
   const [loading, setLoading] = useState(true);
   const [supabaseError, setSupabaseError] = useState<string | null>(null);
-  const [roleAccess, setRoleAccess] = useState<{ isSuperAdmin: boolean; isAdmin: boolean; hasAmsAccess: boolean }>({
-    isSuperAdmin: false,
-    isAdmin: false,
-    hasAmsAccess: false
-  });
 
   useEffect(() => {
     let unsub: any;
@@ -78,28 +72,17 @@ function App() {
   }, [isGuest]);
 
   useEffect(() => {
-    const syncPermissions = (currentSession: any) => {
-      if (!currentSession?.user) {
-        setRoleAccess({ isSuperAdmin: false, isAdmin: false, hasAmsAccess: false });
-        return;
-      }
-
-      const email = currentSession.user.email || '';
+    if (session?.user) {
+      const email = session.user.email || '';
       const lowerEmail = email.toLowerCase();
-      const isGuestUser = Boolean(currentSession.user.user_metadata?.guest);
-      const isApiKeyUser = Boolean(currentSession.user.user_metadata?.api_client);
-      const googleName = currentSession.user.user_metadata?.full_name || currentSession.user.user_metadata?.name;
-      const localSuper = lowerEmail === 'thangarajanands@gmail.com' || Boolean(currentSession.user.user_metadata?.superAdmin);
-
-      setRoleAccess({
-        isSuperAdmin: localSuper,
-        isAdmin: localSuper || Boolean(currentSession.user.user_metadata?.admin),
-        hasAmsAccess: localSuper || Boolean(currentSession.user.user_metadata?.amsAccess)
-      });
+      const isGuestUser = Boolean(session.user.user_metadata?.guest);
+      const isApiKeyUser = Boolean(session.user.user_metadata?.api_client);
+      const googleName = session.user.user_metadata?.full_name || session.user.user_metadata?.name;
 
       if (email && !isGuestUser && !isApiKeyUser) {
-        import('./lib/supabase').then(async ({ API_BASE_URL, getAccessToken }) => {
-          const token = await getAccessToken();
+        // Query backend to crown first login as Super Admin or check roles dynamically
+        import('./lib/supabase').then(({ API_BASE_URL, getStoredToken }) => {
+          const token = getStoredToken();
           fetch(`${API_BASE_URL}/api/admin/claim-super-admin`, {
             method: 'POST',
             headers: {
@@ -110,27 +93,13 @@ function App() {
           })
             .then(r => r.json())
             .then(res => {
-              const isSuper = Boolean(res?.isSuperAdmin) || lowerEmail === 'thangarajanands@gmail.com';
-              const isAdmin = Boolean(res?.isAdmin || isSuper);
-              const hasAms = Boolean(res?.hasAmsAccess || isSuper);
-              currentSession.user.user_metadata = currentSession.user.user_metadata || {};
-              currentSession.user.user_metadata.superAdmin = isSuper;
-              currentSession.user.user_metadata.admin = isAdmin;
-              currentSession.user.user_metadata.amsAccess = hasAms;
-              setRoleAccess({ isSuperAdmin: isSuper, isAdmin, hasAmsAccess: hasAms });
+              session.user.user_metadata = session.user.user_metadata || {};
+              session.user.user_metadata.superAdmin = Boolean(res?.isSuperAdmin);
+              session.user.user_metadata.admin = Boolean(res?.isAdmin || res?.isSuperAdmin);
             })
             .catch(() => undefined);
         });
       }
-    };
-
-    if (session?.user) {
-      const email = session.user.email || '';
-      const isGuestUser = Boolean(session.user.user_metadata?.guest);
-      const isApiKeyUser = Boolean(session.user.user_metadata?.api_client);
-      const googleName = session.user.user_metadata?.full_name || session.user.user_metadata?.name;
-
-      syncPermissions(session);
 
       const isAdminUser = Boolean(session.user.user_metadata?.admin);
       
@@ -150,13 +119,7 @@ function App() {
           email: email
         };
       });
-    } else {
-      setRoleAccess({ isSuperAdmin: false, isAdmin: false, hasAmsAccess: false });
     }
-
-    const onAmsUpdated = () => syncPermissions(session);
-    window.addEventListener('ams-access-updated', onAmsUpdated);
-    return () => window.removeEventListener('ams-access-updated', onAmsUpdated);
   }, [session, setUser]);
 
   const handleSubjectSelect = (subject: Subject) => {
@@ -231,25 +194,8 @@ function App() {
             user={user}
             subjects={subjects}
             onSubjectSelect={handleSubjectSelect}
-            hasAmsAccess={roleAccess.hasAmsAccess}
-            onOpenAms={() => setCurrentPage('ams')}
           />
         );
-      case 'ams': {
-        if (roleAccess.hasAmsAccess) {
-          return <AmsPage session={session} />;
-        }
-        toast.error('AMS access is restricted. Request permission from the Super Admin.');
-        return (
-          <Dashboard
-            user={user}
-            subjects={subjects}
-            onSubjectSelect={handleSubjectSelect}
-            hasAmsAccess={roleAccess.hasAmsAccess}
-            onOpenAms={() => setCurrentPage('ams')}
-          />
-        );
-      }
       case 'quiz':
         return (
           <QuizInterface
@@ -330,7 +276,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-black">
-      <Layout currentPage={currentPage} onPageChange={setCurrentPage} session={session} hasAmsAccess={roleAccess.hasAmsAccess}>
+      <Layout currentPage={currentPage} onPageChange={setCurrentPage} session={session}>
         {renderCurrentPage()}
       </Layout>
       <Toaster 

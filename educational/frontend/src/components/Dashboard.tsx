@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { TrendingUp, Award, Target, BookOpen, Brain, Zap, Sparkles, Flame, CheckCircle, ShieldCheck, Play, Pause, RotateCcw, Cpu, ArrowRight } from 'lucide-react';
+import { TrendingUp, Award, Target, BookOpen, Brain, Zap, Sparkles, Flame, CheckCircle, ShieldCheck, Play, Pause, RotateCcw } from 'lucide-react';
 import { Subject, User, DailyQuest } from '../types';
 import { SubjectCard } from './SubjectCard';
 import { STEMSimulator } from './STEMSimulator';
@@ -14,11 +14,9 @@ interface DashboardProps {
   user: User;
   subjects: Subject[];
   onSubjectSelect: (subject: Subject) => void;
-  hasAmsAccess?: boolean;
-  onOpenAms?: () => void;
 }
 
-export function Dashboard({ user, subjects, onSubjectSelect, hasAmsAccess = false, onOpenAms }: DashboardProps) {
+export function Dashboard({ user, subjects, onSubjectSelect }: DashboardProps) {
   const [currentLang, setCurrentLang] = useState<Language>(getSelectedLanguage());
   const [selectedSector, setSelectedSector] = useState<'all' | 'school' | 'engineering' | 'corporate'>('all');
 
@@ -139,7 +137,7 @@ export function Dashboard({ user, subjects, onSubjectSelect, hasAmsAccess = fals
             </p>
 
             {/* Student Level & Title Progress */}
-            <div className="mt-4 flex flex-wrap items-center gap-3">
+            <div className="mt-4 flex items-center gap-3">
               <div className={`px-3 py-1 rounded-full text-xs font-bold border border-cyan-500/30 ${rank.badgeBg} ${rank.color}`}>
                 {t(`rank_level_${rank.level}`, currentLang, `Level ${rank.level} • ${rank.title}`)}
               </div>
@@ -147,19 +145,6 @@ export function Dashboard({ user, subjects, onSubjectSelect, hasAmsAccess = fals
                 <div className="bg-gradient-to-r from-cyan-500 to-purple-500 h-full rounded-full transition-all duration-500" style={{ width: `${progressToNextRank}%` }} />
               </div>
               <span className="text-xs text-slate-400 font-medium">{user.totalPoints} / {rank.nextXp} XP</span>
-
-              {hasAmsAccess && onOpenAms && (
-                <button
-                  type="button"
-                  onClick={onOpenAms}
-                  className="ml-0 sm:ml-2 px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-[0_0_25px_rgba(16,185,129,0.45)] hover:scale-105 active:scale-95 transition-all"
-                  aria-label="Open AMS Hardware and Block Coding"
-                >
-                  <Cpu className="w-4 h-4" />
-                  <span>AMS</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
           </div>
 
