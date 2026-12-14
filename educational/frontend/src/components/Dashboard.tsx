@@ -153,10 +153,10 @@ export function Dashboard({ user, subjects, onSubjectSelect, hasAmsAccess = fals
                   type="button"
                   onClick={onOpenAms}
                   className="ml-0 sm:ml-2 px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-[0_0_25px_rgba(16,185,129,0.45)] hover:scale-105 active:scale-95 transition-all"
-                  aria-label="Open AMS Hardware and Block Coding"
+                  aria-label="Open SEI Controls Hardware and Block Coding"
                 >
                   <Cpu className="w-4 h-4" />
-                  <span>AMS</span>
+                  <span>SEI Controls</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}

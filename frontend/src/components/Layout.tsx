@@ -44,7 +44,7 @@ export function Layout({ children, currentPage, onPageChange, session, hasAmsAcc
     { id: 'lms', nameKey: 'nav_lms', defaultName: 'LMS Portal', icon: GraduationCap },
     { id: 'dashboard', nameKey: 'nav_dashboard', defaultName: 'Dashboard', icon: BookOpen },
     { id: 'simulator', nameKey: 'nav_simulator', defaultName: 'Simulator & Lab', icon: Atom },
-    { id: 'ams', nameKey: 'nav_ams', defaultName: 'AMS', icon: Cpu },
+    { id: 'ams', nameKey: 'nav_ams', defaultName: 'SEI Controls', icon: Cpu },
     { id: 'quiz', nameKey: 'nav_quiz', defaultName: 'Practice', icon: Brain },
     { id: 'data', nameKey: 'nav_data', defaultName: 'Data Hub', icon: Database },
     { id: 'manage-admins', nameKey: 'nav_manage_admins', defaultName: 'Manage Admins', icon: ShieldCheck },

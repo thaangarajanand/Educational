@@ -521,7 +521,7 @@ export function ManageAdminsPage({ session }: ManageAdminsPageProps) {
                   <Unlock className="w-4 h-4 text-emerald-400 flex-shrink-0" /> AMS Permission Scope:
                 </div>
                 <ul className="list-disc list-inside text-[11px] space-y-1 text-slate-400">
-                  <li>Shows the <strong className="text-white">AMS</strong> button on the Home Page &amp; Navigation</li>
+                  <li>Shows the <strong className="text-white">SEI Controls</strong> button on the Home Page &amp; Navigation</li>
                   <li>Unlocks Hardware Vehicle Direction Controller (High / Med / Low)</li>
                   <li>Unlocks full accessible Block Coding studio inside Hardware</li>
                 </ul>
@@ -574,7 +574,7 @@ export function ManageAdminsPage({ session }: ManageAdminsPageProps) {
                 <AlertCircle className="w-10 h-10 text-slate-600 mx-auto mb-3" />
                 <h3 className="text-sm font-bold text-slate-300">No Additional Users Permitted Yet</h3>
                 <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                  Currently only the Super Admin can see the AMS button. Add user email addresses on the left to grant them AMS access.
+                  Currently only the Super Admin can see the SEI Controls button. Add user email addresses on the left to grant them AMS access.
                 </p>
               </div>
             ) : (
