@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Send, Bot, User, BookOpen, Mic, MicOff, Settings, X, Check, Cpu } from 'lucide-react';
+import { Send, Bot, User, BookOpen, Mic, MicOff, Settings, X, Check, Cpu, Volume2, VolumeX, Play, Plus, Trash2, Sliders } from 'lucide-react';
 import { ChatMessage } from '../types';
 import { grokAPI } from '../lib/grok';
 import { openRouterAPI } from '../lib/openrouter';
@@ -14,6 +14,17 @@ import { VivaPracticeModal } from './VivaPracticeModal';
 interface ChatInterfaceProps {
   onStartQuiz: (subject: string) => void;
 }
+
+interface VoiceProfile {
+  id: string;
+  label: string;
+  voiceName: string;
+  pitch: number;
+  rate: number;
+}
+
+const ORIGINAL_VOICE_ID = 'default';
+const FRIENDLY_VOICE_ID = 'thambi-friendly';
 
 // Helpers
 function detectIntent(text: string) {
@@ -95,6 +106,10 @@ export function ChatInterface({ onStartQuiz }: ChatInterfaceProps) {
   const [pitch, setPitch] = useLocalStorage<number>('robot-pitch', 1.1);
   const [rate, setRate] = useLocalStorage<number>('robot-rate', 1.0);
   const [autoSpeak, setAutoSpeak] = useLocalStorage<boolean>('robot-auto-speak', true);
+  const [voiceProfiles, setVoiceProfiles] = useLocalStorage<VoiceProfile[]>('robot-voice-profiles', []);
+  const [activeVoiceId, setActiveVoiceId] = useLocalStorage<string>('robot-active-voice-id', 'default');
+  const [isAddingVoice, setIsAddingVoice] = useState(false);
+  const [newVoiceLabel, setNewVoiceLabel] = useState('');
   const [aiProvider, setAiProvider] = useLocalStorage<string>('robot-ai-provider', 'grok');
 
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -125,30 +140,167 @@ export function ChatInterface({ onStartQuiz }: ChatInterfaceProps) {
     if (!voiceEnabled) return;
     const updateVoices = () => {
       const allVoices = window.speechSynthesis.getVoices();
-      const englishOrAll = allVoices.filter(v => v.lang.toLowerCase().includes('en')) || allVoices;
-      setVoices(englishOrAll.length > 0 ? englishOrAll : allVoices);
-      if (!selectedVoiceName && allVoices.length > 0) {
-        const preferred = allVoices.find(v => v.name.includes('Google') || v.name.includes('Natural') || v.lang.includes('en'));
+      if (allVoices.length === 0) return;
+
+      const langPrefix = getSpeechLanguageCode(currentLang).split('-')[0].toLowerCase();
+      const sortedVoices = [...allVoices].sort((a, b) => {
+        const aLang = a.lang.toLowerCase().startsWith(langPrefix) ? 0 : 1;
+        const bLang = b.lang.toLowerCase().startsWith(langPrefix) ? 0 : 1;
+        if (aLang !== bLang) return aLang - bLang;
+        const aEn = a.lang.toLowerCase().startsWith('en') ? 0 : 1;
+        const bEn = b.lang.toLowerCase().startsWith('en') ? 0 : 1;
+        if (aEn !== bEn) return aEn - bEn;
+        return a.name.localeCompare(b.name);
+      });
+
+      setVoices(sortedVoices);
+      if (!selectedVoiceName) {
+        const preferred =
+          sortedVoices.find(v => v.lang.toLowerCase().startsWith(langPrefix) && (v.name.includes('Google') || v.name.includes('Natural'))) ||
+          sortedVoices.find(v => v.name.includes('Google') || v.name.includes('Natural') || v.lang.toLowerCase().includes('en')) ||
+          sortedVoices[0];
         if (preferred) setSelectedVoiceName(preferred.name);
-        else setSelectedVoiceName(allVoices[0].name);
       }
     };
     updateVoices();
     window.speechSynthesis.onvoiceschanged = updateVoices;
     return () => { window.speechSynthesis.onvoiceschanged = null; };
-  }, [voiceEnabled, selectedVoiceName, setSelectedVoiceName]);
+  }, [voiceEnabled, selectedVoiceName, setSelectedVoiceName, currentLang]);
 
-  const speakText = (text: string) => {
-    if (!voiceEnabled || showSettings) return;
+  // Keep the original voice and a second ready-to-use voice available for every user.
+  // Pick a distinct system voice for the second profile when available, plus warmer delivery.
+  useEffect(() => {
+    const pickSecondaryVoiceName = (primaryName: string) => {
+      if (voices.length === 0) return primaryName;
+      const secondary =
+        voices.find(v =>
+          v.name !== primaryName &&
+          /female|zira|aria|jenny|samantha|natural|uk|india/i.test(v.name)
+        ) ||
+        voices.find(v => v.name !== primaryName);
+      return secondary?.name || primaryName;
+    };
+
+    const hasOriginal = voiceProfiles.some(profile => profile.id === ORIGINAL_VOICE_ID);
+    const hasFriendly = voiceProfiles.some(profile => profile.id === FRIENDLY_VOICE_ID);
+
+    if (!hasOriginal || !hasFriendly) {
+      const secondaryVoiceName = pickSecondaryVoiceName(selectedVoiceName);
+      setVoiceProfiles(prev => [
+        ...(!hasOriginal ? [{
+          id: ORIGINAL_VOICE_ID,
+          label: 'Thambi Original Voice',
+          voiceName: selectedVoiceName,
+          pitch,
+          rate,
+        }] : []),
+        ...prev,
+        ...(!hasFriendly ? [{
+          id: FRIENDLY_VOICE_ID,
+          label: 'Thambi Friendly Voice',
+          voiceName: secondaryVoiceName,
+          pitch: 0.9,
+          rate: 0.9,
+        }] : []),
+      ]);
+      if (!hasOriginal && !activeVoiceId) setActiveVoiceId(ORIGINAL_VOICE_ID);
+    } else if (selectedVoiceName) {
+      const def = voiceProfiles.find(v => v.id === ORIGINAL_VOICE_ID);
+      const friendly = voiceProfiles.find(v => v.id === FRIENDLY_VOICE_ID);
+      const needsOriginalSync = activeVoiceId === ORIGINAL_VOICE_ID && def && !def.voiceName;
+      const needsFriendlySync = friendly && !friendly.voiceName;
+      if (needsOriginalSync || needsFriendlySync) {
+        const secondaryVoiceName = pickSecondaryVoiceName(def?.voiceName || selectedVoiceName);
+        setVoiceProfiles(prev =>
+          prev.map(v => {
+            if (needsOriginalSync && v.id === ORIGINAL_VOICE_ID) {
+              return { ...v, voiceName: selectedVoiceName };
+            }
+            if (needsFriendlySync && v.id === FRIENDLY_VOICE_ID) {
+              return { ...v, voiceName: secondaryVoiceName };
+            }
+            return v;
+          })
+        );
+      }
+    }
+  }, [voiceProfiles, activeVoiceId, selectedVoiceName, voices, pitch, rate, setVoiceProfiles, setActiveVoiceId]);
+
+  const updateActiveVoiceField = (patch: Partial<Omit<VoiceProfile, 'id'>>) => {
+    if (patch.voiceName !== undefined) setSelectedVoiceName(patch.voiceName);
+    if (patch.pitch !== undefined) setPitch(patch.pitch);
+    if (patch.rate !== undefined) setRate(patch.rate);
+    if (!isAddingVoice) {
+      setVoiceProfiles(prev =>
+        prev.map(v => (v.id === activeVoiceId ? { ...v, ...patch } : v))
+      );
+    }
+  };
+
+  const toggleAddVoiceMode = () => {
+    if (isAddingVoice) {
+      const current = voiceProfiles.find(v => v.id === activeVoiceId);
+      if (current) {
+        if (current.voiceName) setSelectedVoiceName(current.voiceName);
+        setPitch(current.pitch);
+        setRate(current.rate);
+      }
+      setNewVoiceLabel('');
+      setIsAddingVoice(false);
+    } else {
+      setIsAddingVoice(true);
+    }
+  };
+
+  const selectVoiceProfile = (profile: VoiceProfile) => {
+    setActiveVoiceId(profile.id);
+    if (profile.voiceName) setSelectedVoiceName(profile.voiceName);
+    setPitch(profile.pitch);
+    setRate(profile.rate);
+    toast.success(`Switched voice to ${profile.label}`);
+  };
+
+  const handleAddVoiceProfile = () => {
+    const label = newVoiceLabel.trim() || `Thambi Voice ${voiceProfiles.length + 1}`;
+    const newProfile: VoiceProfile = {
+      id: crypto.randomUUID(),
+      label,
+      voiceName: selectedVoiceName || voices[0]?.name || '',
+      pitch,
+      rate,
+    };
+    setVoiceProfiles(prev => [...prev, newProfile]);
+    setActiveVoiceId(newProfile.id);
+    setNewVoiceLabel('');
+    setIsAddingVoice(false);
+    toast.success(`Added new voice "${label}"`);
+  };
+
+  const handleDeleteVoiceProfile = (id: string) => {
+    if (id === ORIGINAL_VOICE_ID || id === FRIENDLY_VOICE_ID) return;
+    const remaining = voiceProfiles.filter(v => v.id !== id);
+    setVoiceProfiles(remaining);
+    if (activeVoiceId === id && remaining.length > 0) {
+      selectVoiceProfile(remaining[0]);
+    }
+    toast.success('Voice profile removed');
+  };
+
+  const speakText = (text: string, ignoreModalOpen = false) => {
+    if (!voiceEnabled || (showSettings && !ignoreModalOpen)) return;
     window.speechSynthesis.cancel();
     const cleanedText = text.replace(/[*_`#\-]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!cleanedText) return;
 
     const utterance = new SpeechSynthesisUtterance(cleanedText);
-    utterance.lang = getSpeechLanguageCode(currentLang);
-    if (selectedVoiceName && voices.length > 0) {
-      const voice = voices.find(v => v.name === selectedVoiceName);
-      if (voice) utterance.voice = voice;
+    const activeVoice = selectedVoiceName && voices.length > 0
+      ? voices.find(v => v.name === selectedVoiceName)
+      : undefined;
+    if (activeVoice) {
+      utterance.voice = activeVoice;
+      utterance.lang = activeVoice.lang || getSpeechLanguageCode(currentLang);
+    } else {
+      utterance.lang = getSpeechLanguageCode(currentLang);
     }
     utterance.pitch = pitch;
     utterance.rate = rate;
@@ -315,7 +467,7 @@ export function ChatInterface({ onStartQuiz }: ChatInterfaceProps) {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5"
+              className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -345,15 +497,157 @@ export function ChatInterface({ onStartQuiz }: ChatInterfaceProps) {
                 </select>
               </div>
 
-              {/* Voice Speed & Pitch */}
-              <div className="space-y-3 pt-2">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Voice Speech Settings
-                </label>
+              {/* Voice & Speech Settings */}
+              <div className="space-y-3 pt-2 border-t border-slate-800">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Voice & Speech Settings
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => speakText("Hello! I am Thambi Robo. How does this voice sound?", true)}
+                    disabled={!voiceEnabled}
+                    className="flex items-center gap-1 px-2.5 py-1 text-xs bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white rounded-lg transition-colors font-medium"
+                  >
+                    <Play className="w-3 h-3" /> Test Voice
+                  </button>
+                </div>
+
+                {/* Auto-speak Toggle */}
+                <div className="flex items-center justify-between bg-slate-800/60 p-3 rounded-xl border border-slate-700/60">
+                  <div className="flex items-center gap-2">
+                    {autoSpeak ? <Volume2 className="w-4 h-4 text-blue-400" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+                    <span className="text-xs font-medium text-slate-200">Auto-speak AI responses</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={autoSpeak}
+                    onChange={(e) => setAutoSpeak(e.target.checked)}
+                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-600 cursor-pointer"
+                  />
+                </div>
+
+                {/* Saved Voices Switcher (Existing + Added Voices) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-300">Saved Thambi Voices</span>
+                    <button
+                      type="button"
+                      onClick={toggleAddVoiceMode}
+                      className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-semibold transition-colors"
+                    >
+                      <Plus className="w-3 h-3" /> {isAddingVoice ? 'Cancel' : 'Add New Voice'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {voiceProfiles.map((profile) => {
+                      const isActive = profile.id === activeVoiceId;
+                      return (
+                        <div
+                          key={profile.id}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
+                            isActive
+                              ? 'bg-blue-600/30 border-blue-400 text-white shadow-sm'
+                              : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => selectVoiceProfile(profile)}
+                            className="text-left"
+                          >
+                            {profile.label}
+                          </button>
+                          {profile.id !== ORIGINAL_VOICE_ID && profile.id !== FRIENDLY_VOICE_ID && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteVoiceProfile(profile.id)}
+                              className="text-slate-400 hover:text-red-400 ml-1"
+                              title="Remove voice"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {isAddingVoice && (
+                    <div className="p-3 rounded-xl bg-slate-800/70 border border-cyan-500/30 space-y-2">
+                      <p className="text-[11px] text-slate-300">
+                        Pick a voice accent, pitch, and speed below, then name & save it as a selectable voice:
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newVoiceLabel}
+                          onChange={(e) => setNewVoiceLabel(e.target.value)}
+                          placeholder="e.g. Thambi Tamil / Voice 2"
+                          className="flex-1 text-xs px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 text-white placeholder-slate-500 focus:ring-2 focus:ring-cyan-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddVoiceProfile}
+                          className="px-3 py-2 text-xs font-semibold rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Browser / System Voice Selector */}
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-slate-300">Voice Accent / System Voice</label>
+                  <select
+                    value={selectedVoiceName}
+                    onChange={(e) => updateActiveVoiceField({ voiceName: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-700 bg-slate-800 text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    disabled={!voiceEnabled}
+                  >
+                    {!voiceEnabled ? (
+                      <option>Speech synthesis not supported</option>
+                    ) : voices.length === 0 ? (
+                      <option>Loading voices...</option>
+                    ) : (
+                      voices.map((v) => (
+                        <option key={v.name} value={v.name}>
+                          {v.name} ({v.lang})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                {/* Pitch Slider */}
                 <div className="space-y-1">
                   <div className="flex justify-between text-xs text-slate-300 font-medium">
-                    <span>Speech Rate / Speed</span>
-                    <span>{rate}x</span>
+                    <span className="flex items-center gap-1">
+                      <Sliders className="w-3.5 h-3.5 text-blue-400" /> Pitch
+                    </span>
+                    <span className="font-mono">{pitch.toFixed(1)}x</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="2.0"
+                    step="0.1"
+                    value={pitch}
+                    onChange={(e) => updateActiveVoiceField({ pitch: parseFloat(e.target.value) })}
+                    className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-blue-500"
+                  />
+                </div>
+
+                {/* Speed Slider */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs text-slate-300 font-medium">
+                    <span className="flex items-center gap-1">
+                      <Sliders className="w-3.5 h-3.5 text-blue-400" /> Speech Rate / Speed
+                    </span>
+                    <span className="font-mono">{rate.toFixed(1)}x</span>
                   </div>
                   <input
                     type="range"
@@ -361,7 +655,7 @@ export function ChatInterface({ onStartQuiz }: ChatInterfaceProps) {
                     max="2.0"
                     step="0.1"
                     value={rate}
-                    onChange={(e) => setRate(parseFloat(e.target.value))}
+                    onChange={(e) => updateActiveVoiceField({ rate: parseFloat(e.target.value) })}
                     className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-blue-500"
                   />
                 </div>
