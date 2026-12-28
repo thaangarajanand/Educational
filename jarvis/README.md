@@ -78,3 +78,11 @@ This is a local prototype. Recording storage, upload, and organizer integration 
 
 - Small-group pilot plan: `jarvis/PILOT.md`
 - Local security review: `jarvis/SECURITY_REVIEW.md`
+
+## Final website integration
+
+- Run `jarvis/sql/002_match_jarvis_rag.sql` in Supabase SQL Editor.
+- JARVIS training page: `/jarvis/`
+- Stage 2 manager: `/jarvis/stage2/`
+- Vercel serverless API: `/api/jarvis` (`frontend/api/jarvis.js`)
+- Configure `OPENAI_API_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` in Vercel project environment variables.

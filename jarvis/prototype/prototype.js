@@ -97,11 +97,44 @@ function speakAnswer(text) {
   window.speechSynthesis.speak(utterance);
 }
 
-askButton.addEventListener('click', () => {
-  const answer = findAnswer(questionInput.value);
-  answerElement.textContent = answer;
-  speakAnswer(answer);
-});
+async function askJarvis() {
+  const question = questionInput.value.trim();
+  if (!question) return;
+
+  answerElement.textContent = 'Thinking...';
+
+  try {
+    const response = await fetch('/api/jarvis', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
+
+    if (!response.ok) throw new Error(`API ${response.status}`);
+    const data = await response.json();
+    if (!data.answer) throw new Error('No answer returned');
+
+    let displayAnswer = data.answer;
+    if (Array.isArray(data.citations) && data.citations.length > 0) {
+      const sources = data.citations
+        .map(
+          (citation, index) =>
+            `[${index + 1}] ${citation.title} (${citation.source}, lines ${citation.start_line}-${citation.end_line})`,
+        )
+        .join('\n');
+      displayAnswer += `\n\nSources:\n${sources}`;
+    }
+
+    answerElement.textContent = displayAnswer;
+    speakAnswer(data.answer);
+  } catch {
+    const answer = findAnswer(questionInput.value);
+    answerElement.textContent = `${answer}\n\n(Local prototype fallback: JARVIS API unavailable.)`;
+    speakAnswer(answer);
+  }
+}
+
+askButton.addEventListener('click', askJarvis);
 
 stopButton.addEventListener('click', () => {
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
