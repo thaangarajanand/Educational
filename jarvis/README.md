@@ -52,3 +52,13 @@ node jarvis/scripts/ingest_rag.mjs --dry-run
 ```
 
 The SQL uses `vector(1536)`, matching the default `text-embedding-3-small` model.
+
+## Step 3: Training-mode voice prototype
+
+Open `jarvis/prototype/index.html` in a browser.
+
+- Select an installed voice from the dropdown
+- Ask a sample question or choose a sample button
+- Use **Stop speaking** to cancel voice output
+
+This prototype uses browser speech synthesis and sample answers only. It is not connected to the RAG vector index or an LLM yet; those integrations come next.
