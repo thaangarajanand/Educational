@@ -73,3 +73,8 @@ Open `jarvis/stage2/index.html` in a browser.
 - JARVIS coaching is disabled during judged rounds
 
 This is a local prototype. Recording storage, upload, and organizer integration come later.
+
+## Pilot and security
+
+- Small-group pilot plan: `jarvis/PILOT.md`
+- Local security review: `jarvis/SECURITY_REVIEW.md`
