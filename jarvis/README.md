@@ -36,4 +36,19 @@ Outputs:
 - `jarvis/data/jarvis_chunks.jsonl` — ingestion-ready chunks with section, title, and line metadata
 - `jarvis/data/jarvis_chunks_manifest.json` — source hash and chunk count
 
-Vector embeddings and index creation require a configured embedding provider and will be handled in the next implementation step.
+## Step 2: OpenAI embeddings and Supabase ingestion
+
+1. Run `jarvis/sql/001_create_jarvis_rag.sql` in the Supabase SQL Editor.
+2. Set these environment variables in your terminal without sharing them:
+   - `OPENAI_API_KEY`
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+3. Run `node jarvis/scripts/ingest_rag.mjs`.
+
+For local validation without API calls, run:
+
+```bash
+node jarvis/scripts/ingest_rag.mjs --dry-run
+```
+
+The SQL uses `vector(1536)`, matching the default `text-embedding-3-small` model.
