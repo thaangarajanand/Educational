@@ -22,3 +22,18 @@ This is a **local development step only**. It has not been pushed or deployed.
 - JARVIS is for training and Q&A only.
 - During official judged Stage 2 rounds, JARVIS must not provide coaching, hints, or answers.
 - Custom voice cloning requires explicit consent and clear AI-generated voice disclosure.
+
+## Step 2: RAG chunking and ingestion preparation
+
+Run:
+
+```bash
+node jarvis/scripts/chunk_knowledge_base.mjs
+```
+
+Outputs:
+
+- `jarvis/data/jarvis_chunks.jsonl` — ingestion-ready chunks with section, title, and line metadata
+- `jarvis/data/jarvis_chunks_manifest.json` — source hash and chunk count
+
+Vector embeddings and index creation require a configured embedding provider and will be handled in the next implementation step.
