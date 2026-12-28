@@ -1,5 +1,9 @@
 # StudyMentor - AI-Powered Learning Platform
 
+## Operations
+
+- [Render and Supabase usage monitoring](docs/usage-monitoring.md) — manual usage checks and the backend-upgrade runbook.
+
 StudyMentor is a comprehensive, premium AI-powered educational assistant designed to enhance the student learning experience. It combines interactive AI counseling, visual progress tracking, custom quizzes, and a public-accessible "Data Vault" for study resource sharing.
 
 ---
