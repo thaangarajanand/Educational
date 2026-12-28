@@ -5,6 +5,19 @@ Do not provide coaching, hints, or answers during official judged Stage 2 rounds
 Do not guarantee jobs or placements.
 Be clear, concise, and encouraging.`;
 
+function supabaseHeaders(serviceKey) {
+  const headers = {
+    apikey: serviceKey,
+    'Content-Type': 'application/json',
+  };
+
+  if (serviceKey.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${serviceKey}`;
+  }
+
+  return headers;
+}
+
 async function postJson(url, options) {
   const response = await fetch(url, options);
   const text = await response.text();
@@ -64,11 +77,7 @@ export default async function handler(req, res) {
 
     const chunks = await postJson(`${supabaseUrl}/rest/v1/rpc/match_jarvis_rag_chunks`, {
       method: 'POST',
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: supabaseHeaders(serviceKey),
       body: JSON.stringify({
         query_embedding: embedding,
         match_count: 5,

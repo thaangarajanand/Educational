@@ -58,15 +58,26 @@ async function createEmbedding(text) {
   return result.data[0].embedding;
 }
 
+function supabaseHeaders(serviceKey) {
+  const headers = {
+    apikey: serviceKey,
+    'Content-Type': 'application/json',
+  };
+
+  if (serviceKey.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${serviceKey}`;
+  }
+
+  return headers;
+}
+
 async function upsertChunks(rows) {
   const response = await fetch(
     `${supabaseUrl}/rest/v1/jarvis_rag_chunks?on_conflict=id`,
     {
       method: 'POST',
       headers: {
-        apikey: supabaseServiceKey,
-        Authorization: `Bearer ${supabaseServiceKey}`,
-        'Content-Type': 'application/json',
+        ...supabaseHeaders(supabaseServiceKey),
         Prefer: 'resolution=merge-duplicates, return=minimal',
       },
       body: JSON.stringify(rows),
