@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JARVIS — Official Stage 2 Session Manager</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        background: #f4f6f8;
+        color: #17202a;
+      }
+      main {
+        max-width: 760px;
+        margin: 40px auto;
+        padding: 24px;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+      }
+      .notice {
+        padding: 12px;
+        background: #fff4ce;
+        border-radius: 8px;
+      }
+      .disabled {
+        padding: 16px;
+        background: #f2f3f4;
+        border-radius: 8px;
+      }
+      button,
+      input {
+        margin-top: 10px;
+        padding: 10px;
+        font: inherit;
+      }
+      button {
+        margin-right: 8px;
+        cursor: pointer;
+      }
+      #timer {
+        font-size: 2rem;
+        font-weight: bold;
+      }
+      a {
+        display: inline-block;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Official Stage 2 — Session Manager</h1>
+      <p class="notice">
+        <strong>Local prototype only.</strong> Official Stage 2 is a 4-hour live
+        industrial team challenge. Recording requires organizer authorization and
+        participant consent.
+      </p>
+
+      <h2>JARVIS during judged rounds</h2>
+      <p class="disabled">
+        <strong>JARVIS coaching is disabled.</strong> No hints, answers, or
+        coaching are provided during official Stage 2.
+      </p>
+
+      <h2>Session timer</h2>
+      <label for="duration">Duration in minutes (official Stage 2: 240)</label>
+      <input id="duration" type="number" min="1" value="240" />
+      <div>
+        <button id="start" type="button">Start</button>
+        <button id="pause" type="button">Pause</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+      <p id="timer">04:00:00</p>
+      <p id="timer-status">Ready</p>
+
+      <h2>Video recording</h2>
+      <div>
+        <button id="start-recording" type="button">Start recording</button>
+        <button id="stop-recording" type="button">Stop recording</button>
+      </div>
+      <p id="recording-status">Not recording</p>
+      <a id="download" hidden>Download recording</a>
+    </main>
+    <script src="stage2.js"></script>
+  </body>
+</html>

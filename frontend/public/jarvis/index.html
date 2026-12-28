@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JARVIS Training Mode — Local Prototype</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        background: #f4f6f8;
+        color: #17202a;
+      }
+      main {
+        max-width: 760px;
+        margin: 40px auto;
+        padding: 24px;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+      }
+      .notice {
+        padding: 12px;
+        background: #fff4ce;
+        border-radius: 8px;
+      }
+      label {
+        display: block;
+        margin-top: 16px;
+        font-weight: bold;
+      }
+      textarea,
+      select {
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 6px;
+        padding: 10px;
+        font: inherit;
+      }
+      button {
+        margin-top: 12px;
+        margin-right: 8px;
+        padding: 10px 16px;
+        font: inherit;
+        cursor: pointer;
+      }
+      #answer {
+        padding: 16px;
+        background: #eef6ff;
+        border-radius: 8px;
+        line-height: 1.5;
+        white-space: pre-line;
+      }
+      .small {
+        color: #566573;
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>JARVIS Training Mode</h1>
+      <p class="notice">
+        <strong>Local prototype only.</strong> This is not deployed. JARVIS is for
+        training and Q&amp;A only; it is disabled for coaching during judged Stage 2 rounds.
+      </p>
+
+      <label for="question">Ask JARVIS</label>
+      <textarea id="question" rows="3">What is the registration fee?</textarea>
+
+      <label for="voice">JARVIS voice</label>
+      <select id="voice"></select>
+
+      <div>
+        <button id="ask" type="button">Ask JARVIS</button>
+        <button id="stop" type="button">Stop speaking</button>
+      </div>
+
+      <h2>Answer</h2>
+      <p id="answer" aria-live="polite">Ask a question to begin.</p>
+
+      <h2>Try a question</h2>
+      <div>
+        <button type="button" data-question="What is the registration fee?">Registration fee</button>
+        <button type="button" data-question="When does the event start and when are the finals?">Event dates</button>
+        <button type="button" data-question="How is judging kept fair?">Judging</button>
+        <button type="button" data-question="What happens in Stage 2?">Stage 2</button>
+      </div>
+
+      <p class="small">
+        Voice output uses the voices installed in your browser or operating system.
+        Custom cloned voices require a later TTS integration, explicit consent, and AI disclosure.
+      </p>
+    </main>
+    <script src="prototype.js"></script>
+  </body>
+</html>
