@@ -62,3 +62,14 @@ Open `jarvis/prototype/index.html` in a browser.
 - Use **Stop speaking** to cancel voice output
 
 This prototype uses browser speech synthesis and sample answers only. It is not connected to the RAG vector index or an LLM yet; those integrations come next.
+
+## Step 4: Official Stage 2 session manager
+
+Open `jarvis/stage2/index.html` in a browser.
+
+- Default duration: **240 minutes** for official Stage 2
+- Start, pause, and reset the session timer
+- Start and stop video recording; the recording is saved locally for download
+- JARVIS coaching is disabled during judged rounds
+
+This is a local prototype. Recording storage, upload, and organizer integration come later.
