@@ -1,51 +1,28 @@
-const sampleAnswers = [
-  {
-    keywords: ['registration', 'fee', 'refund'],
-    answer:
-      'The registration fee is ₹500 and is strictly non-refundable. Full rules and prize details are published at www.saieliteindia.com/info.',
-  },
-  {
-    keywords: ['start', 'finals', 'date', 'when'],
-    answer:
-      'The event starts on 26 December 2026. The Finals and Grand Prize-Giving Ceremony are on 27 June 2027.',
-  },
-  {
-    keywords: ['judging', 'fair', 'recorded', 'score', 'stage'],
-    answer:
-      'Judging is transparent and video-recorded. Stage 1 is 30%, Stage 2 is 40%, and Stage 3 is 30%, evaluated by an independent Expert Team.',
-  },
-  {
-    keywords: ['stage 2', '4-hour', '4 hour', 'challenge'],
-    answer:
-      'Stage 2 is a 4-hour live industrial team challenge. JARVIS does not provide coaching, hints, or answers during judged Stage 2 rounds.',
-  },
-  {
-    keywords: ['prize', 'winner', 'scholarship', 'cash'],
-    answer:
-      'There are 120 ranked award recipients across three scholarship tiers, with trophies, certificates, and confirmed sponsor cash prizes. Total prize valuation is up to ₹50,00,000.',
-  },
-  {
-    keywords: ['job', 'internship', 'placement', 'career'],
-    answer:
-      'Winning does not guarantee a job or internship. Sponsor-backed opportunities are subject to separate selection criteria by the respective sponsors.',
-  },
-];
-
 const questionInput = document.getElementById('question');
 const voiceSelect = document.getElementById('voice');
 const answerElement = document.getElementById('answer');
 const askButton = document.getElementById('ask');
 const stopButton = document.getElementById('stop');
+const motionToggle = document.getElementById('motion-toggle');
+const coreVideo = document.getElementById('robot-core');
+const apiUrl = window.JARVIS_API_URL || '/api/jarvis';
+
+let askInProgress = false;
+let motionPaused = false;
 
 function loadVoices() {
   if (!('speechSynthesis' in window)) {
     voiceSelect.disabled = true;
-    voiceSelect.textContent = 'Voice output is not supported in this browser';
+    voiceSelect.replaceChildren();
+    const option = document.createElement('option');
+    option.textContent = 'Voice output is not supported in this browser';
+    voiceSelect.append(option);
     return;
   }
 
   const voices = window.speechSynthesis.getVoices();
   voiceSelect.replaceChildren();
+  voiceSelect.disabled = voices.length === 0;
 
   if (voices.length === 0) {
     const option = document.createElement('option');
@@ -62,28 +39,6 @@ function loadVoices() {
   }
 }
 
-function findAnswer(question) {
-  const normalizedQuestion = question.toLowerCase();
-  let bestAnswer = null;
-  let bestScore = 0;
-
-  for (const sample of sampleAnswers) {
-    const score = sample.keywords.filter((keyword) =>
-      normalizedQuestion.includes(keyword),
-    ).length;
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestAnswer = sample.answer;
-    }
-  }
-
-  return (
-    bestAnswer ||
-    'I do not have that information in this local prototype. Please ask about registration, event dates, prizes, judging, Stage 2, or career opportunities.'
-  );
-}
-
 function speakAnswer(text) {
   if (!('speechSynthesis' in window)) return;
 
@@ -97,42 +52,98 @@ function speakAnswer(text) {
   window.speechSynthesis.speak(utterance);
 }
 
+function formatCitation(citation, index) {
+  const item = citation || {};
+  const title = item.title || item.section || 'Knowledge base source';
+  const details = [];
+
+  if (item.source) details.push(item.source);
+  if (Number.isFinite(item.start_line) && Number.isFinite(item.end_line)) {
+    details.push(`lines ${item.start_line}-${item.end_line}`);
+  }
+
+  const suffix = details.length > 0 ? ` (${details.join(', ')})` : '';
+  return `[${index + 1}] ${title}${suffix}`;
+}
+
+function formatAnswer(data) {
+  let displayAnswer = data.answer;
+
+  if (Array.isArray(data.citations) && data.citations.length > 0) {
+    const sources = data.citations.map(formatCitation).join('\n');
+    displayAnswer += `\n\nSources:\n${sources}`;
+  }
+
+  return displayAnswer;
+}
+
 async function askJarvis() {
   const question = questionInput.value.trim();
-  if (!question) return;
+  if (!question) {
+    answerElement.textContent = 'Please enter a question.';
+    return;
+  }
+  if (askInProgress) return;
 
+  askInProgress = true;
+  askButton.disabled = true;
   answerElement.textContent = 'Thinking...';
 
   try {
-    const response = await fetch('/api/jarvis', {
+    const response = await fetch(apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question }),
     });
 
-    if (!response.ok) throw new Error(`API ${response.status}`);
-    const data = await response.json();
-    if (!data.answer) throw new Error('No answer returned');
-
-    let displayAnswer = data.answer;
-    if (Array.isArray(data.citations) && data.citations.length > 0) {
-      const sources = data.citations
-        .map(
-          (citation, index) =>
-            `[${index + 1}] ${citation.title} (${citation.source}, lines ${citation.start_line}-${citation.end_line})`,
-        )
-        .join('\n');
-      displayAnswer += `\n\nSources:\n${sources}`;
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      // The response may not contain JSON; the status check below handles it.
     }
 
-    answerElement.textContent = displayAnswer;
+    if (!response.ok) throw new Error(`API ${response.status}`);
+    if (!data || typeof data.answer !== 'string' || !data.answer.trim()) {
+      throw new Error('No answer returned');
+    }
+
+    answerElement.textContent = formatAnswer(data);
     speakAnswer(data.answer);
-  } catch {
-    const answer = findAnswer(questionInput.value);
-    answerElement.textContent = `${answer}\n\n(Local prototype fallback: JARVIS API unavailable.)`;
-    speakAnswer(answer);
+  } catch (error) {
+    console.error('JARVIS request failed:', error.message);
+    answerElement.textContent =
+      'JARVIS is temporarily unavailable. Please try again later.';
+  } finally {
+    askInProgress = false;
+    askButton.disabled = false;
   }
 }
+
+function setMotionPaused(paused) {
+  motionPaused = paused;
+  document.body.classList.toggle('motion-paused', paused);
+  motionToggle.textContent = paused ? 'Play motion' : 'Pause motion';
+  motionToggle.setAttribute('aria-pressed', String(paused));
+
+  if (paused) {
+    coreVideo.pause();
+  } else {
+    coreVideo.play().catch(() => {
+      // Autoplay can be blocked until the user interacts with the page.
+    });
+  }
+}
+
+motionToggle.addEventListener('click', () => {
+  setMotionPaused(!motionPaused);
+});
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (reducedMotion.matches) setMotionPaused(true);
+reducedMotion.addEventListener('change', (event) => {
+  setMotionPaused(event.matches);
+});
 
 askButton.addEventListener('click', askJarvis);
 
@@ -143,12 +154,11 @@ stopButton.addEventListener('click', () => {
 document.querySelectorAll('[data-question]').forEach((button) => {
   button.addEventListener('click', () => {
     questionInput.value = button.dataset.question;
+    questionInput.focus();
   });
 });
 
+loadVoices();
 if ('speechSynthesis' in window) {
-  loadVoices();
   window.speechSynthesis.onvoiceschanged = loadVoices;
-} else {
-  loadVoices();
 }
