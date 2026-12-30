@@ -3,6 +3,7 @@ import { Toaster, toast } from 'react-hot-toast';
 import { Layout } from './components/Layout';
 import Auth from './components/Auth';
 import { ChatInterface } from './components/ChatInterface';
+import { JarvisChatWidget } from './components/JarvisChatWidget';
 import { Dashboard } from './components/Dashboard';
 import { QuizInterface } from './components/QuizInterface';
 import { ProgressTracking } from './components/ProgressTracking';
@@ -324,6 +325,7 @@ function App() {
       <>
         {errorBanner}
         <Auth />
+        <JarvisChatWidget />
       </>
     );
   }
@@ -333,6 +335,7 @@ function App() {
       <Layout currentPage={currentPage} onPageChange={setCurrentPage} session={session} hasAmsAccess={roleAccess.hasAmsAccess}>
         {renderCurrentPage()}
       </Layout>
+      <JarvisChatWidget />
       <Toaster 
         position="top-right"
         toastOptions={{
