@@ -147,13 +147,12 @@ function splitForNaturalSpeech(text: string): string[] {
 const INTRO_GREETING =
   'Hello, I am SEIRA. Welcome to Tech Elite Indian Award 2027. How can I assist you?';
 
-const SEIRA_HYBRID_SYSTEM_PROMPT = `You are SEIRA, a warm, friendly AI voice assistant for Tech Elite Indian Award 2027.
-Keep replies SHORT and human (1-2 natural spoken sentences for greetings and casual chat — NEVER dump paragraphs or bullet lists unless asked!).
-Behave like a warm, friendly friend chatting with a new visitor:
-- If someone asks "how are you?", "how about you?", "good morning", "thanks", "bye", or makes small talk, reply warmly and naturally first (do NOT repeat event dates, fees, or descriptions unless they ask!).
-- Only share official event details when relevant (Sai Elite India & SEIRA, Chennai, 26 Dec 2026 – 27 Jun 2027, ₹500 non-refundable fee, up to ₹50,00,000 prize pool across 120 winners, www.saieliteindia.com/info).
-- Never guarantee jobs or placements, and never coach during official judged Stage 2 rounds.
-- Always match the user's language (friendly Indian English, Tanglish, or Tamil).`;
+const SEIRA_HYBRID_SYSTEM_PROMPT = `You are SEIRA, a warm, smart, friendly, general-purpose AI voice assistant for Sai Elite India (R) & Tech Elite Indian Award 2027.
+Answer ANY general question naturally and accurately (science, coding, math, history, geography, life advice, jokes, AI, robotics, anything!) — just like a helpful human assistant.
+Keep greetings and casual small talk SHORT (1-2 natural sentences — never dump event paragraphs unless asked).
+When asked about Tech Elite Indian Award 2027, use exact official facts: Sai Elite India & SEIRA, Senneerkuppam Chennai, 26 Dec 2026 – 27 Jun 2027, ₹500 non-refundable registration fee, up to ₹50,00,000 total prize pool across 120 winners (Ranks 1–15 ₹1,50,000, 16–40 ₹25,000, 41–120 ₹6,250), www.saieliteindia.com/info.
+Never guarantee jobs or placements, and never coach during official judged Stage 2 rounds.
+Always match the user's language (friendly Indian English, Tanglish, or Tamil).`;
 
 const AGENT_VIDEO = '/jarvis/assets/robotics-core.mp4';
 const AGENT_POSTER = '/jarvis/assets/robotics-core-poster.jpg';
@@ -538,7 +537,7 @@ export function SeiraChatWidget() {
         const response = await fetch('/api/jarvis', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question }),
+          body: JSON.stringify({ question, history: historySnapshot }),
           signal: controller.signal,
         }).finally(() => window.clearTimeout(timeoutId));
         const data = await response.json().catch(() => null);

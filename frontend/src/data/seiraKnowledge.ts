@@ -158,7 +158,7 @@ const KNOWLEDGE_ENTRIES: KnowledgeEntry[] = [
     ],
   },
   {
-    keywords: ['fee', 'cost', 'price', 'refund', 'pay', 'payment', '500', 'money', 'non-refundable'],
+    keywords: ['registration fee', 'entry fee', 'fee', 'fees', 'cost', 'refund', 'refundable', 'pay', 'payment', '500', 'non-refundable'],
     answer: 'The registration fee is ₹500 and it is strictly non-refundable. Full rules are at www.saieliteindia.com/info.',
     citations: [
       {
@@ -184,9 +184,33 @@ const KNOWLEDGE_ENTRIES: KnowledgeEntry[] = [
     ],
   },
   {
-    keywords: ['prize', 'scholarship', 'cash', 'rank', 'ranks', 'winner', 'winners', 'reward', 'trophy', 'award tier', '50 lakh', '120'],
+    keywords: [
+      'prize',
+      'prizes',
+      'winning amount',
+      'win amount',
+      'prize amount',
+      'prize money',
+      'prize pool',
+      'winning',
+      'scholarship',
+      'scholarships',
+      'cash prize',
+      'cash',
+      'rank',
+      'ranks',
+      'winner',
+      'winners',
+      'reward',
+      'trophy',
+      'award tier',
+      '50 lakh',
+      '120',
+      'first prize',
+      'top prize',
+    ],
     answer:
-      'There are 120 winners with prizes worth up to ₹50,00,000: Ranks 1 to 15 get ₹1,50,000 scholarship plus trophy and cash prize, Ranks 16 to 40 get ₹25,000, and Ranks 41 to 120 get ₹6,250.',
+      'There are 120 winners with a total prize pool worth up to ₹50,00,000: Ranks 1 to 15 get ₹1,50,000 Flagship Course Scholarship + trophy + confirmed sponsor cash prize, Ranks 16 to 40 get ₹25,000 Advanced Course Scholarship + merit certificate + cash prize, and Ranks 41 to 120 get ₹6,250 Foundation Course Scholarship + certificate + cash prize.',
     citations: [
       {
         source: SOURCE,
@@ -226,7 +250,7 @@ const KNOWLEDGE_ENTRIES: KnowledgeEntry[] = [
     ],
   },
   {
-    keywords: ['job', 'jobs', 'internship', 'internships', 'placement', 'placements', 'career', 'hire', 'guarantee'],
+    keywords: ['job', 'jobs', 'internship', 'internships', 'placement', 'placements', 'career', 'hire', 'guarantee', 'guaranteed'],
     answer: 'No, winning does not guarantee a job or placement. Sponsor-backed opportunities have separate selection criteria.',
     citations: [
       {
@@ -348,8 +372,8 @@ const TANGLISH_ENTRIES: KnowledgeEntry[] = [
     ],
   },
   {
-    keywords: ['prize', 'scholarship', 'rank', 'winner', 'cash'],
-    answer: '120 winners-ku up to ₹50,00,000 prize pool: Ranks 1–15 ₹1,50,000, Ranks 16–40 ₹25,000, Ranks 41–120 ₹6,250.',
+    keywords: ['prize', 'prizes', 'winning', 'winning amount', 'amount', 'scholarship', 'rank', 'winner', 'cash', 'first prize'],
+    answer: '120 winners-ku up to ₹50,00,000 prize pool: Ranks 1–15 ₹1,50,000, Ranks 16–40 ₹25,000, Ranks 41–120 ₹6,250 (plus trophy/certificate & confirmed sponsor cash prize).',
     citations: [
       {
         source: SOURCE,
