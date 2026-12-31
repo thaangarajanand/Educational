@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#050816" />
     <meta
       name="description"
-      content="JARVIS AI robotics training interface — standalone visual preview"
+      content="SEIRA AI robotics training interface — standalone visual preview"
     />
-    <title>JARVIS — AI Robotics Interface</title>
+    <title>SEIRA — AI Robotics Interface</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -18,10 +18,12 @@
 
     <div class="app-shell">
       <header class="topbar glass-panel">
-        <a class="brand" href="#top" aria-label="JARVIS home">
-          <span class="brand-mark" aria-hidden="true"><span>S</span></span>
+        <a class="brand" href="#top" aria-label="SEIRA home">
+          <span class="brand-mark brand-avatar" aria-hidden="true">
+            <img src="assets/seira-avatar.gif" alt="" />
+          </span>
           <span class="brand-copy">
-            <strong>JARVIS</strong>
+            <strong>SEIRA</strong>
             <small>AI ROBOTICS INTERFACE</small>
           </span>
         </a>
@@ -39,21 +41,22 @@
             <p class="eyebrow"><span class="eyebrow-line"></span> SAI ELITE INDIA / 2027</p>
             <h1>Intelligent.<br /><span>Robotics.</span><br />Human.</h1>
             <p class="hero-description">
-              Meet JARVIS — a futuristic training companion built around knowledge,
+              Meet SEIRA — a futuristic training companion built around knowledge,
               conversation, and responsive robotics.
             </p>
-            <div class="hero-tags" aria-label="JARVIS capabilities">
+            <div class="hero-tags" aria-label="SEIRA capabilities">
               <span>RAG KNOWLEDGE</span>
               <span>VOICE INTERFACE</span>
               <span>STAGE 2 PROTECTED</span>
             </div>
             <div class="hero-actions">
-              <a class="button button-primary" href="#ask-section">Ask JARVIS <span aria-hidden="true">↗</span></a>
+              <a class="button button-primary" href="#ask-section">Ask SEIRA <span aria-hidden="true">↗</span></a>
+              <button class="button button-ghost" id="replay-intro" type="button">Play SEIRA intro</button>
               <a class="button button-ghost" href="#stage2">Stage 2 protocol</a>
             </div>
           </div>
 
-          <div class="robot-visual" aria-label="Animated JARVIS robotic core">
+          <div class="robot-visual" id="seira-stage" data-stage="agent" aria-label="SEIRA agent and angel sequence">
             <div class="orbit orbit-outer" aria-hidden="true"></div>
             <div class="orbit orbit-inner" aria-hidden="true"></div>
             <svg class="hex-ring" viewBox="0 0 400 400" aria-hidden="true">
@@ -61,21 +64,39 @@
               <polygon class="hex-ring-inner" points="200,34 346,118 346,282 200,366 54,282 54,118" />
             </svg>
             <div class="core-frame">
-              <video
-                id="robot-core"
-                autoplay
-                muted
-                loop
-                playsinline
-                preload="auto"
-                poster="assets/robotics-core-poster.jpg"
-                aria-label="Looping robotics emblem animation"
-              >
-                <source src="assets/robotics-core.mp4" type="video/mp4" />
-              </video>
+              <div class="core-layer core-agent">
+                <video
+                  id="robot-core"
+                  autoplay
+                  muted
+                  loop
+                  playsinline
+                  preload="auto"
+                  poster="assets/robotics-core-poster.jpg"
+                  aria-label="SEIRA speaking agent emblem"
+                >
+                  <source src="assets/robotics-core.mp4" type="video/mp4" />
+                </video>
+              </div>
+              <div class="core-layer core-angel">
+                <img
+                  id="angel-core"
+                  src="assets/seira-avatar.gif"
+                  alt="SEIRA winged angel guardian"
+                />
+              </div>
+              <div class="arrival-flash" aria-hidden="true"></div>
               <div class="core-vignette" aria-hidden="true"></div>
               <div class="scan-line" aria-hidden="true"></div>
-              <div class="core-label"><span class="status-dot"></span> ROBOTIC CORE</div>
+              <div class="core-label">
+                <span class="status-dot"></span>
+                <span id="core-status-text">SEIRA AGENT</span>
+                <span class="core-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              </div>
+            </div>
+            <div class="agent-caption" id="agent-caption" aria-live="polite">
+              <span class="caption-badge">SEIRA</span>
+              <p id="agent-caption-text">Click “Play SEIRA intro” to hear SEIRA speak before the angel arrives.</p>
             </div>
             <div class="floating-chip chip-neural">
               <span class="chip-symbol" aria-hidden="true">⌁</span>
@@ -97,7 +118,7 @@
             <div class="panel-heading">
               <div>
                 <p class="eyebrow">CONVERSATIONAL AI</p>
-                <h2>Ask JARVIS</h2>
+                <h2>Ask SEIRA</h2>
               </div>
               <span class="panel-glyph" aria-hidden="true">✦</span>
             </div>
@@ -116,14 +137,15 @@
             </div>
             <div class="button-row">
               <button id="ask" class="button button-primary" type="button">
-                Ask JARVIS <span aria-hidden="true">→</span>
+                Ask SEIRA <span aria-hidden="true">→</span>
               </button>
+              <button id="mic" class="button button-ghost" type="button">🎤 Speak</button>
               <button id="stop" class="button button-ghost" type="button">Stop speaking</button>
             </div>
 
             <div class="answer-block">
               <div class="answer-heading">
-                <h3>JARVIS response</h3>
+                <h3>SEIRA response</h3>
                 <span class="ai-badge">AI</span>
               </div>
               <div id="answer" class="answer" aria-live="polite">Ask a question to begin.</div>
@@ -169,7 +191,7 @@
                 </div>
               </div>
               <p class="stage-note">
-                JARVIS coaching, hints, and answers are disabled during judged rounds.
+                SEIRA coaching, hints, and answers are disabled during judged rounds.
               </p>
               <a
                 class="text-link"
@@ -183,7 +205,7 @@
       </main>
 
       <footer class="footer glass-panel">
-        <span>JARVIS / SAI ELITE INDIA</span>
+        <span>SEIRA / SAI ELITE INDIA</span>
         <span>Standalone UI preview · Connect <code>/api/jarvis</code> for live answers</span>
       </footer>
     </div>
