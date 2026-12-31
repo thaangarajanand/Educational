@@ -305,44 +305,49 @@ function formatConcept(c) {
 
 function getRelevantConceptsContext(question) {
   const q = question.toLowerCase();
-  const wantsList = /\b(34|all\s+(?:ai\s+)?concepts?|super\s*-?powers?|list\s+.*concepts?|project\s+blueprints?|sih\s+(?:project|idea)|project\s+ideas?|ai\s+concepts?|knowledge\s+base)\b/i.test(q);
+  const wantsAllList = /\b(34|all\s+(?:34\s+)?(?:ai\s+)?concepts?|list\s+(?:all|the|every)?\s*(?:34\s+)?(?:ai\s+)?(?:concepts?|super\s*-?powers?|projects?|ideas?)|every\s+concept|full\s+list|super\s*-?power(?:\s*-?to\s*-?ai)?\s*(?:projects?|list|ideas?|concepts?|blueprints?)?|ai\s+concepts?|project\s+blueprints?|sih\s+(?:project|idea)s?|project\s+ideas?|knowledge\s+base)\b/i.test(q);
   const numberMatches = [...q.matchAll(/\b(?:concept|number|no\.?|#)\s*(\d{1,2})\b/gi)]
     .map((m) => Number(m[1]))
     .filter((n) => n >= 1 && n <= 34);
 
-  const matched = CONCEPTS_34.filter((c) => {
+  const exactMatches = CONCEPTS_34.filter((c) => {
     if (numberMatches.includes(c.n)) return true;
     const baseName = c.name.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
-    if (baseName.length >= 4 && q.includes(baseName)) return true;
+    return baseName.length >= 4 && q.includes(baseName);
+  });
+
+  // 1) Specific concept requested by number or exact superpower name -> full blueprint + stack
+  if (exactMatches.length > 0 && exactMatches.length <= 4 && !/\b(34|all\s+(?:34|concepts?|super\s*-?powers?))\b/i.test(q)) {
+    return {
+      isList: false,
+      text: 'Matching Official Superpower-to-AI Concept Blueprints (use EXACT details below):\n' +
+        exactMatches.map(formatConcept).join('\n'),
+    };
+  }
+
+  // 2) List of 34 AI concepts / superpower blueprints -> ALWAYS inject ALL 34 verbatim!
+  if (wantsAllList) {
+    return {
+      isList: true,
+      text: 'Official 34 Superpower-to-AI Concepts (SIH Hackathon Project Blueprints — COPY THESE EXACT 34 NAMES, DOMAINS, AND PROJECTS 01 TO 34; DO NOT INVENT, SKIP, DUPLICATE, OR RENAME ANY):\n' +
+        CONCEPTS_34.map((c) => `${String(c.n).padStart(2, '0')}. ${c.name} — ${c.domain} | Project: ${c.title}`).join('\n'),
+    };
+  }
+
+  // 3) Topic/domain keyword match (e.g., "bearing failure", "water quality", "drowsiness")
+  const topicMatches = CONCEPTS_34.filter((c) => {
     const words = `${c.name} ${c.domain} ${c.title}`
       .toLowerCase()
       .split(/[^a-z0-9]+/)
-      .filter((w) => w.length >= 5 && !['smart', 'system', 'control', 'detection', 'monitoring', 'based', 'using', 'early', 'power', 'safety', 'water', 'noise', 'model', 'vision', 'robot', 'error', 'alert', 'india', 'title', 'domain'].includes(w));
+      .filter((w) => w.length >= 5 && !['super', 'smart', 'system', 'control', 'detection', 'monitoring', 'based', 'using', 'early', 'power', 'safety', 'water', 'noise', 'model', 'vision', 'robot', 'error', 'alert', 'india', 'title', 'domain', 'human', 'project', 'guide', 'concept', 'ideas'].includes(w));
     return words.some((w) => q.includes(w));
   });
 
-  if (wantsList && matched.length <= 2) {
+  if (topicMatches.length > 0 && topicMatches.length <= 5) {
     return {
-      isList: true,
-      text: 'Official 34 Superpower-to-AI Concepts (SIH Hackathon Project Blueprints):\n' +
-        CONCEPTS_34.map((c) => `${String(c.n).padStart(2, '0')}. ${c.name} — ${c.domain} | Project: ${c.title}`).join('\n'),
-    };
-  }
-
-  if (matched.length > 0 && (matched.length <= 5 || wantsList)) {
-    const selected = matched.slice(0, 6);
-    return {
-      isList: wantsList,
-      text: 'Matching Official Superpower-to-AI Concept Blueprints:\n' +
-        selected.map(formatConcept).join('\n'),
-    };
-  }
-
-  if (wantsList) {
-    return {
-      isList: true,
-      text: 'Official 34 Superpower-to-AI Concepts (SIH Hackathon Project Blueprints):\n' +
-        CONCEPTS_34.map((c) => `${String(c.n).padStart(2, '0')}. ${c.name} — ${c.domain} | Project: ${c.title}`).join('\n'),
+      isList: false,
+      text: 'Relevant Official Superpower-to-AI Concept Blueprints:\n' +
+        topicMatches.map(formatConcept).join('\n'),
     };
   }
 
@@ -662,7 +667,7 @@ export default async function handler(req, res) {
       .join('\n\n');
 
     const conceptsInfo = getRelevantConceptsContext(question);
-    const maxTokens = conceptsInfo.isList ? 1800 : 700;
+    const maxTokens = conceptsInfo.isList ? 2600 : 700;
 
     const systemParts = [SYSTEM_PROMPT];
     if (ragContext) {
