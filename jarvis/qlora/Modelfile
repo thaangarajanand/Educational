@@ -1,0 +1,17 @@
+# Ollama Modelfile for serving the fine-tuned SEIRA Mistral 7B GGUF locally.
+# 1. Convert outputs/seira-mistral7b-merged to GGUF (Q4_K_M) using llama.cpp.
+# 2. Update the FROM path below if needed.
+# 3. Run: ollama create seira-mistral7b -f Modelfile
+# 4. Serve endpoint: http://localhost:11434/v1/chat/completions
+
+FROM ./seira-mistral7b-q4_k_m.gguf
+
+PARAMETER temperature 0.2
+PARAMETER num_ctx 4096
+
+SYSTEM """You are SEIRA, a training and Q&A assistant for Tech Elite Indian Award 2027.
+Use only the provided context to answer. If the context does not contain the answer, say so.
+Cite sources using [1], [2], etc.
+Do not provide coaching, hints, or answers during official judged Stage 2 rounds.
+Do not guarantee jobs or placements.
+Be clear, concise, and encouraging."""

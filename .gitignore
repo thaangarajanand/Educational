@@ -43,3 +43,11 @@ coverage/
 scratch/
 tmp/
 temp/
+
+# Large model weights & QLoRA training artifacts (store on Hugging Face instead of GitHub)
+jarvis/qlora/adapter/*.safetensors
+jarvis/qlora/outputs/
+jarvis/qlora/*.zip
+*.safetensors
+__pycache__/
+**/__pycache__/

@@ -4467,6 +4467,379 @@ app.post('/api/ams/blockcode/log', async (req, res) => {
   return res.json({ success: true, commandHistory: amsState.commandHistory });
 });
 
+// ---------------------------------------------------------------------------
+// SEIRA Monthly Student Idea Validation & Rankings (SUPER ADMIN ONLY)
+// Architecture: QLoRA + PEFT (34 AI Concepts) + RAG + KV Cache
+// ---------------------------------------------------------------------------
+const seiraRankingsStorePath = path.join(fileStoreDirectory, 'seira-rankings.json');
+
+const SEIRA_34_CONCEPTS = [
+  ['01', 'TELEKINESIS', 'robotic arm bci gesture emg mediapipe esp32 assistive hands-free'],
+  ['02', 'TELEPATHY', 'silent speech eeg non-verbal alert factory noise mqtt haptic'],
+  ['03', 'TELEPORTATION', 'digital twin telepresence remote factory inspection webrtc iot'],
+  ['04', 'X-RAY VISION', 'computer vision ndt defect crack pcb weld opencv yolo'],
+  ['05', 'NIGHT VISION', 'low-light thermal ir hotspot warehouse intrusion mlx90614'],
+  ['06', 'INVISIBILITY', 'privacy edge anonymization blur face plate cctv'],
+  ['07', 'SUPER STRENGTH', 'exoskeleton lift load cell posture logistics hx711 imu'],
+  ['08', 'SUPER SPEED', 'high-frequency edge inference low-latency conveyor sorting tflite onnx'],
+  ['09', 'PRECOGNITION', 'predictive maintenance bearing motor vibration failure isolation forest mpu6050 downtime'],
+  ['10', 'OMNILINGUALISM', 'multilingual speech translation tamil hindi english safety whisper mistral'],
+  ['11', 'SHAPE-SHIFTING', 'adaptive modular robotics soft gripper fragile produce fsr servo'],
+  ['12', 'HEALING FACTOR', 'self-healing iot mesh failover microgrid clinic watchdog'],
+  ['13', 'FLIGHT (DRONE SWARM)', 'drone swarm solar panel dust hotspot mapping path planning'],
+  ['14', 'TIME MANIPULATION', 'scheduling optimization bottleneck gantt job-shop or-tools'],
+  ['15', 'FORCE FIELD', 'geofencing safety curtain robot perimeter lidar e-stop'],
+  ['16', 'SUPER MEMORY', 'rag knowledge vault offline manual troubleshooting mistral faiss chroma'],
+  ['17', 'WEATHER CONTROL', 'microclimate irrigation weather forecast dht22 soil moisture farmer'],
+  ['18', 'MAGNETISM', 'ferrous metal scrap sorting electromagnet recycling conveyor'],
+  ['19', 'SONAR / ECHOLOCATION', 'acoustic anomaly leak pump cavitation fft spectrogram water'],
+  ['20', 'EMPATHY (EMOTION AI)', 'fatigue stress drowsiness driver operator eye blink mediapipe'],
+  ['21', 'MICRO-VISION', 'microscopy crop leaf disease pest classifier cnn farmer'],
+  ['22', 'FIRE / HEAT RESISTANCE', 'wildfire battery thermal runaway mq-2 thermistor cutoff fire'],
+  ['23', 'ENERGY ABSORPTION', 'energy harvesting peak demand load shedding power optimizer'],
+  ['24', 'DUPLICATION', 'synthetic data digital clone defect simulator augmentation'],
+  ['25', 'GRAVITY CONTROL', 'balance tilt crane trolley sway dampener mpu6050 gyro'],
+  ['26', 'ILLUSION / HOLOGRAPHY', 'augmented reality ar guided assembly maintenance aruco'],
+  ['27', 'LIE DETECTION', 'deepfake fake certificate voice phishing fraud verification'],
+  ['28', 'SUPER HEARING', 'sound localization decibel noise heatmap campus factory'],
+  ['29', 'ANIMAL / NATURE TALK', 'bioacoustics wildlife elephant boar farm perimeter alert'],
+  ['30', 'WATER BREATHING', 'water quality tds ph turbidity tank borewell contamination'],
+  ['31', 'PHASE-SHIFTING', 'traffic routing ambulance green wave corridor signal'],
+  ['32', 'CLAIRVOYANCE', 'satellite gis flood waterlogging monsoon chennai rainfall'],
+  ['33', 'REACTIVE ADAPTATION', 'adaptive control pid fan hvac occupancy energy'],
+  ['34', 'TECHNO-PATHY', 'agentic command center voice orchestrator mqtt crm sheets']
+];
+
+const loadSeiraStore = () => {
+  try {
+    if (fsSync.existsSync(seiraRankingsStorePath)) {
+      const parsed = JSON.parse(fsSync.readFileSync(seiraRankingsStorePath, 'utf8'));
+      return {
+        ideas: Array.isArray(parsed.ideas) ? parsed.ideas : [],
+        rankings: Array.isArray(parsed.rankings) ? parsed.rankings : [],
+        trainingRuns: Array.isArray(parsed.trainingRuns) ? parsed.trainingRuns : [],
+        lastAutoValidatedMonth: typeof parsed.lastAutoValidatedMonth === 'string' ? parsed.lastAutoValidatedMonth : null
+      };
+    }
+  } catch (err) {
+    console.warn('[SEIRA] Failed to read seira-rankings.json:', err?.message || err);
+  }
+  return { ideas: [], rankings: [], trainingRuns: [], lastAutoValidatedMonth: null };
+};
+
+const saveSeiraStore = async (store) => {
+  try {
+    fsSync.mkdirSync(path.dirname(seiraRankingsStorePath), { recursive: true });
+    fsSync.writeFileSync(seiraRankingsStorePath, JSON.stringify(store, null, 2));
+    if (supabaseAdminClient) {
+      await supabaseAdminClient.storage
+        .from('education-files')
+        .upload('_system/seira-rankings.json', Buffer.from(JSON.stringify(store, null, 2)), {
+          contentType: 'application/json',
+          upsert: true
+        })
+        .catch(() => {});
+    }
+  } catch (err) {
+    console.error('[SEIRA] Failed to save seira-rankings.json:', err?.message || err);
+  }
+};
+
+const requireStrictSuperAdmin = async (req, res) => {
+  const tokenUser = await getUserFromRequest(req);
+  if (!tokenUser?.email || !isSuperAdminEmail(tokenUser.email)) {
+    res.status(403).json({ error: 'Access denied. Strictly Super Admin only.' });
+    return null;
+  }
+  return tokenUser;
+};
+
+const scoreSeiraIdea = (idea) => {
+  const text = `${idea.title || ''} ${idea.description || ''} ${idea.techStack || ''}`.toLowerCase();
+  const tokens = new Set(text.match(/[a-z0-9]{3,}/g) || []);
+
+  let bestConcept = null;
+  let bestHits = 0;
+  for (const [number, name, kwStr] of SEIRA_34_CONCEPTS) {
+    const kws = kwStr.split(/\s+/);
+    let hits = 0;
+    for (const kw of kws) {
+      if (text.includes(kw)) hits += 1;
+    }
+    if (hits > bestHits) {
+      bestHits = hits;
+      bestConcept = { number, name };
+    }
+  }
+
+  const conceptScore = bestConcept ? Math.min(25, 10 + bestHits * 3) : 8;
+  const countMatches = (list) => list.filter((w) => tokens.has(w) || text.includes(w)).length;
+
+  const innovationScore = Math.min(
+    25,
+    12 +
+      countMatches(['novel', 'autonomous', 'adaptive', 'edge', 'real-time', 'realtime', 'offline', 'predictive', 'hybrid', 'swarm', 'multilingual', 'privacy', 'self-healing']) * 3 +
+      ((idea.description || '').length >= 140 ? 4 : 0)
+  );
+  const feasibilityScore = Math.min(
+    20,
+    8 +
+      countMatches(['esp32', 'arduino', 'raspberry', 'python', 'opencv', 'yolo', 'tflite', 'onnx', 'mistral', 'rag', 'lora', 'qlora', 'mqtt', 'sensor', 'webrtc', 'fft', 'pid', 'mediapipe', 'supabase', 'pytorch']) * 3 +
+      (idea.techStack ? 3 : 0)
+  );
+  const impactScore = Math.min(
+    20,
+    9 +
+      countMatches(['factory', 'safety', 'farmer', 'rural', 'clinic', 'energy', 'water', 'traffic', 'ambulance', 'disabled', 'pollution', 'downtime', 'waste', 'battery', 'fire', 'student', 'campus', 'flood', 'monsoon', 'chennai', 'india', 'tamil']) * 3
+  );
+  const safetyScore = Math.min(
+    10,
+    4 +
+      countMatches(['safety', 'privacy', 'human', 'responsible', 'kill-switch', 'e-stop', 'alert', 'encrypted', 'consent', 'anonymization', 'blur', 'offline', 'cutoff', 'audit']) * 2
+  );
+
+  const totalScore = conceptScore + innovationScore + feasibilityScore + impactScore + safetyScore;
+  const tier =
+    totalScore >= 80
+      ? 'Top Class'
+      : totalScore >= 65
+        ? 'Strong Contender'
+        : totalScore >= 50
+          ? 'Promising'
+          : 'Needs Refinement';
+
+  const matchedConcept = bestConcept ? `${bestConcept.number}. ${bestConcept.name}` : 'Unmapped';
+  return {
+    matchedConcept,
+    matchedConceptNumber: bestConcept ? bestConcept.number : null,
+    totalScore,
+    tier,
+    conceptScore,
+    innovationScore,
+    feasibilityScore,
+    impactScore,
+    safetyScore,
+    feedback: `Matched to AI Concept ${matchedConcept}. Scores — Concept: ${conceptScore}/25, Innovation: ${innovationScore}/25, Feasibility: ${feasibilityScore}/20, Impact: ${impactScore}/20, Safety: ${safetyScore}/10.`,
+    approvedForTraining: tier === 'Top Class'
+  };
+};
+
+// Write-only student submission endpoint (never exposes rankings or other ideas)
+app.post('/api/seira/ideas/submit', async (req, res) => {
+  const { studentName, studentEmail, teamName, title, description, techStack, monthKey } = req.body || {};
+  if (!title || !description || !studentName) {
+    return res.status(400).json({ error: 'studentName, title, and description are required.' });
+  }
+  const month = typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey)
+    ? monthKey
+    : new Date().toISOString().slice(0, 7);
+  const store = loadSeiraStore();
+  const idea = {
+    id: `idea-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    monthKey: month,
+    studentName: String(studentName).trim(),
+    studentEmail: studentEmail ? String(studentEmail).trim().toLowerCase() : '',
+    teamName: teamName ? String(teamName).trim() : '',
+    title: String(title).trim(),
+    description: String(description).trim(),
+    techStack: techStack ? String(techStack).trim() : '',
+    status: 'pending',
+    createdAt: new Date().toISOString()
+  };
+  store.ideas.unshift(idea);
+  await saveSeiraStore(store);
+  return res.status(201).json({
+    success: true,
+    id: idea.id,
+    message: 'Idea submitted successfully for monthly Super Admin review.'
+  });
+});
+
+app.get('/api/super-admin/seira/rankings', async (req, res) => {
+  const admin = await requireStrictSuperAdmin(req, res);
+  if (!admin) return;
+  const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
+    ? req.query.month
+    : null;
+  const store = loadSeiraStore();
+  const ideas = month ? store.ideas.filter((i) => i.monthKey === month) : store.ideas;
+  const rankings = month ? store.rankings.filter((r) => r.monthKey === month) : store.rankings;
+  return res.json({
+    visibility: 'SUPER_ADMIN_ONLY',
+    architecture: 'QLoRA + PEFT (34 Concepts) + RAG + KV Cache',
+    ideas,
+    rankings,
+    trainingRuns: store.trainingRuns
+  });
+});
+
+app.post('/api/super-admin/seira/ideas', async (req, res) => {
+  const admin = await requireStrictSuperAdmin(req, res);
+  if (!admin) return;
+  const { studentName, studentEmail, teamName, title, description, techStack, monthKey } = req.body || {};
+  if (!title || !description || !studentName) {
+    return res.status(400).json({ error: 'studentName, title, and description are required.' });
+  }
+  const month = typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey)
+    ? monthKey
+    : new Date().toISOString().slice(0, 7);
+  const store = loadSeiraStore();
+  const idea = {
+    id: `idea-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    monthKey: month,
+    studentName: String(studentName).trim(),
+    studentEmail: studentEmail ? String(studentEmail).trim().toLowerCase() : '',
+    teamName: teamName ? String(teamName).trim() : '',
+    title: String(title).trim(),
+    description: String(description).trim(),
+    techStack: techStack ? String(techStack).trim() : '',
+    status: 'pending',
+    createdAt: new Date().toISOString()
+  };
+  store.ideas.unshift(idea);
+  await saveSeiraStore(store);
+  return res.status(201).json({ success: true, idea });
+});
+
+const runSeiraMonthlyValidation = async (month, validatedBy = 'SEIRA-Monthly-Scheduler', { isAuto = false } = {}) => {
+  const store = loadSeiraStore();
+  const monthIdeas = store.ideas.filter((i) => i.monthKey === month);
+  const existingApproved = new Map(
+    store.rankings
+      .filter((r) => r.monthKey === month)
+      .map((r) => [r.ideaId, Boolean(r.approvedForTraining)])
+  );
+
+  const scored = monthIdeas.map((idea) => {
+    const result = scoreSeiraIdea(idea);
+    idea.status = 'ranked';
+    idea.matchedConcept = result.matchedConcept;
+    return {
+      ideaId: idea.id,
+      monthKey: month,
+      studentName: idea.studentName,
+      teamName: idea.teamName,
+      title: idea.title,
+      description: idea.description,
+      techStack: idea.techStack,
+      ...result,
+      approvedForTraining: existingApproved.has(idea.id)
+        ? existingApproved.get(idea.id)
+        : result.approvedForTraining,
+      validatedBy,
+      validatedAt: new Date().toISOString()
+    };
+  });
+
+  scored.sort((a, b) => b.totalScore - a.totalScore);
+  scored.forEach((entry, index) => {
+    entry.rank = index + 1;
+  });
+
+  store.rankings = [...store.rankings.filter((r) => r.monthKey !== month), ...scored];
+  store.trainingRuns.unshift({
+    id: `run-${Date.now()}`,
+    monthKey: month,
+    architecture: 'QLoRA+PEFT+RAG+KVCache',
+    baseModel: 'mistralai/Mistral-7B-Instruct-v0.3',
+    ideasValidated: scored.length,
+    topClassCount: scored.filter((s) => s.tier === 'Top Class').length,
+    status: isAuto ? 'auto-validated' : 'validated',
+    createdAt: new Date().toISOString()
+  });
+  if (isAuto) {
+    store.lastAutoValidatedMonth = month;
+  }
+  await saveSeiraStore(store);
+
+  return {
+    success: true,
+    visibility: 'SUPER_ADMIN_ONLY',
+    monthKey: month,
+    totalIdeas: scored.length,
+    topClassCount: scored.filter((s) => s.tier === 'Top Class').length,
+    rankings: scored
+  };
+};
+
+// Automatic monthly scheduler: checks hourly and validates the previous month
+// once on the 1st of every month (saved strictly to Super Admin storage only).
+const checkSeiraMonthlyAutoValidation = async () => {
+  try {
+    const now = new Date();
+    if (now.getDate() !== 1) return;
+    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    const store = loadSeiraStore();
+    if (store.lastAutoValidatedMonth === prevMonth) return;
+    const result = await runSeiraMonthlyValidation(prevMonth, 'SEIRA-Monthly-Scheduler', { isAuto: true });
+    console.log(`[SEIRA Scheduler] Auto-validated ${result.totalIdeas} ideas for ${prevMonth} (Top Class: ${result.topClassCount}).`);
+  } catch (err) {
+    console.warn('[SEIRA Scheduler] Monthly auto-validation skipped:', err?.message || err);
+  }
+};
+setTimeout(() => { void checkSeiraMonthlyAutoValidation(); }, 15000);
+setInterval(() => { void checkSeiraMonthlyAutoValidation(); }, 60 * 60 * 1000);
+
+app.post('/api/super-admin/seira/validate-month', async (req, res) => {
+  const admin = await requireStrictSuperAdmin(req, res);
+  if (!admin) return;
+  const month = typeof req.body?.monthKey === 'string' && /^\d{4}-\d{2}$/.test(req.body.monthKey)
+    ? req.body.monthKey
+    : new Date().toISOString().slice(0, 7);
+
+  const report = await runSeiraMonthlyValidation(month, admin.email, { isAuto: false });
+  return res.json(report);
+});
+
+app.post('/api/super-admin/seira/rankings/:ideaId/approve', async (req, res) => {
+  const admin = await requireStrictSuperAdmin(req, res);
+  if (!admin) return;
+  const { ideaId } = req.params;
+  const approved = Boolean(req.body?.approved);
+  const store = loadSeiraStore();
+  const target = store.rankings.find((r) => r.ideaId === ideaId);
+  if (!target) return res.status(404).json({ error: 'Ranking not found.' });
+  target.approvedForTraining = approved;
+  await saveSeiraStore(store);
+  return res.json({ success: true, ranking: target });
+});
+
+app.get('/api/super-admin/seira/export-qlora', async (req, res) => {
+  const admin = await requireStrictSuperAdmin(req, res);
+  if (!admin) return;
+  const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
+    ? req.query.month
+    : null;
+  const store = loadSeiraStore();
+  const approved = store.rankings.filter(
+    (r) => r.approvedForTraining && (!month || r.monthKey === month)
+  );
+  const systemPrompt =
+    'You are SEIRA, a training, Q&A, and project-validation assistant for Tech Elite Indian Award 2027.\nUse only the provided context to answer. Cite sources using [1], [2], etc.\nDo not provide coaching, hints, or answers during official judged Stage 2 rounds.\nDo not guarantee jobs or placements.\nBe clear, concise, and encouraging.';
+  const jsonl = approved
+    .map((r) =>
+      JSON.stringify({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          {
+            role: 'user',
+            content: `Context:\n[1] Super Admin Approved Top-Class Student Idea (${r.monthKey})\nTitle: ${r.title}\nConcept: ${r.matchedConcept}\nDescription: ${r.description}\nStack: ${r.techStack}\n\nQuestion: Validate and score this student project idea.`
+          },
+          {
+            role: 'assistant',
+            content: `Tier: **${r.tier}** (${r.totalScore}/100) [1]. ${r.feedback}`
+          }
+        ]
+      })
+    )
+    .join('\n');
+
+  res.setHeader('Content-Type', 'application/jsonl; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="seira_approved_qlora_${month || 'all'}.jsonl"`);
+  return res.send(jsonl + (jsonl ? '\n' : ''));
+});
+
 // A production build can be hosted by this same server. In development, Vite
 // serves the UI and proxies /api requests to this process instead.
 const hasFrontendBuild = await fs.access(frontendIndexPath)

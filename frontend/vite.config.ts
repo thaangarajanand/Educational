@@ -16,7 +16,7 @@ export default defineConfig({
   server: {
     proxy: {
       // Keep browser requests on the Vite origin during development while
-      // forwarding all API calls to the Express server.
+      // forwarding API calls to the Express server.
       '/api': {
         target: 'http://127.0.0.1:5000',
         changeOrigin: true,

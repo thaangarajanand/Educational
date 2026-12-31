@@ -1,6 +1,6 @@
 {
   "source": "unified_knowledge_base.txt",
-  "source_sha256": "cd0ea413634d79615341f1f74152f81bfd3f52aa7df40e628385826a5e5f5ff1",
+  "source_sha256": "88ccadd4032bb810dbd9fbaa16a73ceb41c8d314f741f62e8621cb0b4888de1d",
   "chunk_count": 51,
   "chunking": "paragraph_with_section_and_concept_metadata",
   "output": "jarvis_chunks.jsonl",

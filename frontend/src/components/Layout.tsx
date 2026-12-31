@@ -48,6 +48,7 @@ export function Layout({ children, currentPage, onPageChange, session, hasAmsAcc
     { id: 'quiz', nameKey: 'nav_quiz', defaultName: 'Practice', icon: Brain },
     { id: 'data', nameKey: 'nav_data', defaultName: 'Data Hub', icon: Database },
     { id: 'manage-admins', nameKey: 'nav_manage_admins', defaultName: 'Manage Admins', icon: ShieldCheck },
+    { id: 'seira-admin', nameKey: 'nav_seira_admin', defaultName: 'SEIRA Admin', icon: Sparkles },
     { id: 'progress', nameKey: 'nav_progress', defaultName: 'Progress', icon: TrendingUp },
     { id: 'profile', nameKey: 'nav_profile', defaultName: 'Profile', icon: User },
   ];
@@ -59,7 +60,7 @@ export function Layout({ children, currentPage, onPageChange, session, hasAmsAcc
     if (item.id === 'data') {
       return showData;
     }
-    if (item.id === 'manage-admins') {
+    if (item.id === 'manage-admins' || item.id === 'seira-admin') {
       return isSuperAdmin;
     }
     return true;

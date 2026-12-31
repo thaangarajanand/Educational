@@ -126,6 +126,16 @@ a {
   content: "";
 }
 
+.brand-mark img {
+  position: relative;
+  z-index: 1;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
+  object-fit: cover;
+  object-position: center;
+}
+
 .brand-mark span {
   position: relative;
   z-index: 1;
@@ -425,6 +435,7 @@ h1 span {
   z-index: 2;
   width: min(370px, 75%);
   aspect-ratio: 1;
+  margin-bottom: 58px;
   padding: 9px;
   border-radius: 30px;
   background: linear-gradient(135deg, rgba(103, 232, 249, 0.8), rgba(56, 189, 248, 0.18) 45%, rgba(251, 191, 36, 0.65));
@@ -441,18 +452,189 @@ h1 span {
   pointer-events: none;
 }
 
-.core-frame video {
+.core-layer {
+  position: absolute;
+  inset: 9px;
+  border-radius: 22px;
+  overflow: hidden;
+  transition: opacity 900ms cubic-bezier(0.22, 1, 0.36, 1), transform 1100ms cubic-bezier(0.22, 1, 0.36, 1), filter 900ms ease;
+}
+
+.core-layer video,
+.core-layer img,
+.core-frame video,
+.core-frame img {
   display: block;
   width: 100%;
   height: 100%;
   border-radius: 22px;
   object-fit: cover;
-  filter: saturate(1.25) contrast(1.08);
+  object-position: center;
+  filter: saturate(1.18) contrast(1.06);
+}
+
+.core-agent {
+  opacity: 1;
+  transform: scale(1);
+  z-index: 1;
+}
+
+.core-angel {
+  opacity: 0;
+  transform: scale(1.12);
+  filter: brightness(1.45) blur(8px);
+  z-index: 2;
+}
+
+.robot-visual[data-stage="agent"].is-speaking .core-frame {
+  box-shadow:
+    0 0 0 1px rgba(103, 232, 249, 0.45),
+    0 26px 80px rgba(0, 0, 0, 0.45),
+    0 0 70px rgba(56, 189, 248, 0.55);
+}
+
+.robot-visual[data-stage="transition"] .core-agent {
+  opacity: 0;
+  transform: scale(0.9);
+  filter: blur(8px);
+}
+
+.robot-visual[data-stage="angel"] .core-agent {
+  opacity: 0;
+  transform: scale(0.88);
+  pointer-events: none;
+}
+
+.robot-visual[data-stage="transition"] .core-angel,
+.robot-visual[data-stage="angel"] .core-angel {
+  opacity: 1;
+  transform: scale(1);
+  filter: brightness(1) blur(0);
+}
+
+.robot-visual[data-stage="angel"] .core-frame {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.9), rgba(103, 232, 249, 0.6) 50%, rgba(251, 191, 36, 0.85));
+  box-shadow:
+    0 0 0 1px rgba(251, 191, 36, 0.45),
+    0 26px 80px rgba(0, 0, 0, 0.48),
+    0 0 72px rgba(251, 191, 36, 0.42);
+}
+
+.arrival-flash {
+  position: absolute;
+  inset: 9px;
+  z-index: 3;
+  border-radius: 22px;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 250, 220, 0.95) 0%, rgba(251, 191, 36, 0.55) 45%, rgba(56, 189, 248, 0.25) 75%, transparent 100%);
+}
+
+.robot-visual[data-stage="transition"] .arrival-flash {
+  animation: angelFlash 1100ms ease-out both;
+}
+
+.core-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+  margin-left: 2px;
+  opacity: 0.3;
+  transition: opacity 220ms ease;
+}
+
+.core-wave i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--cyan);
+}
+
+.robot-visual.is-speaking .core-wave {
+  opacity: 1;
+}
+
+.robot-visual.is-speaking .core-wave i {
+  animation: voiceWave 620ms ease-in-out infinite alternate;
+}
+
+.core-wave i:nth-child(2) { animation-delay: 110ms; }
+.core-wave i:nth-child(3) { animation-delay: 240ms; }
+.core-wave i:nth-child(4) { animation-delay: 360ms; }
+.core-wave i:nth-child(5) { animation-delay: 180ms; }
+
+.robot-visual[data-stage="angel"] .core-label .status-dot {
+  background: var(--gold);
+  box-shadow: 0 0 12px var(--gold);
+}
+
+.robot-visual[data-stage="angel"] .core-wave i {
+  background: var(--gold);
+}
+
+.agent-caption {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(440px, calc(100% - 32px));
+  padding: 10px 14px;
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  border-radius: 14px;
+  background: rgba(5, 8, 22, 0.84);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(14px);
+}
+
+.robot-visual[data-stage="angel"] .agent-caption {
+  border-color: rgba(251, 191, 36, 0.38);
+}
+
+.caption-badge {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(103, 232, 249, 0.14);
+  color: var(--cyan);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.robot-visual[data-stage="angel"] .caption-badge {
+  background: rgba(251, 191, 36, 0.16);
+  color: var(--gold);
+}
+
+.agent-caption p {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  line-height: 1.48;
+  min-height: 2.2em;
+}
+
+@keyframes voiceWave {
+  from { height: 3px; }
+  to { height: 12px; }
+}
+
+@keyframes angelFlash {
+  0% { opacity: 0; transform: scale(0.75); }
+  30% { opacity: 0.92; transform: scale(1.04); }
+  100% { opacity: 0; transform: scale(1.18); }
 }
 
 .core-vignette {
   position: absolute;
   inset: 9px;
+  z-index: 4;
   border-radius: 22px;
   background: linear-gradient(to bottom, transparent 45%, rgba(5, 8, 22, 0.62));
   pointer-events: none;
@@ -462,6 +644,7 @@ h1 span {
   position: absolute;
   right: 18px;
   left: 18px;
+  z-index: 5;
   height: 2px;
   background: linear-gradient(90deg, transparent, var(--cyan), transparent);
   box-shadow: 0 0 14px var(--cyan);
@@ -473,6 +656,7 @@ h1 span {
   position: absolute;
   bottom: 24px;
   left: 24px;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -545,10 +729,11 @@ h1 span {
   position: absolute;
   bottom: 5%;
   left: 6%;
-  display: flex;
+  display: none;
   align-items: center;
   gap: 10px;
   color: var(--muted);
+  pointer-events: none;
 }
 
 .visual-caption > span {

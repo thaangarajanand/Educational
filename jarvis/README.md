@@ -1,8 +1,8 @@
-# JARVIS — Local Development
+# SEIRA — Local Development
 
 ## Step 1: Unified knowledge base
 
-The unified ThambiRobot and JARVIS knowledge base is stored at:
+The unified ThambiRobot and SEIRA knowledge base is stored at:
 
 `jarvis/data/unified_knowledge_base.txt`
 
@@ -12,15 +12,15 @@ This is a **local development step only**. It has not been pushed or deployed.
 
 1. Prepare the unified knowledge base
 2. Create RAG chunking and ingestion with source citations
-3. Build the training-mode JARVIS voice prototype
+3. Build the training-mode SEIRA voice prototype
 4. Add the official Stage 2 session manager with recording and no AI assistance
 5. Pilot with a small group and complete security review
-6. Deploy JARVIS to `www.saieliteindia.info` as the final step
+6. Deploy SEIRA to `www.saieliteindia.info` as the final step
 
 ## Competition rules
 
-- JARVIS is for training and Q&A only.
-- During official judged Stage 2 rounds, JARVIS must not provide coaching, hints, or answers.
+- SEIRA is for training and Q&A only.
+- During official judged Stage 2 rounds, SEIRA must not provide coaching, hints, or answers.
 - Custom voice cloning requires explicit consent and clear AI-generated voice disclosure.
 
 ## Step 2: RAG chunking and ingestion preparation
@@ -70,7 +70,7 @@ Open `jarvis/stage2/index.html` in a browser.
 - Default duration: **240 minutes** for official Stage 2
 - Start, pause, and reset the session timer
 - Start and stop video recording; the recording is saved locally for download
-- JARVIS coaching is disabled during judged rounds
+- SEIRA coaching is disabled during judged rounds
 
 This is a local prototype. Recording storage, upload, and organizer integration come later.
 
@@ -82,7 +82,7 @@ This is a local prototype. Recording storage, upload, and organizer integration 
 ## Final website integration
 
 - Run `jarvis/sql/002_match_jarvis_rag.sql` in Supabase SQL Editor.
-- JARVIS training page: `/jarvis/`
+- SEIRA training page: `/jarvis/`
 - Stage 2 manager: `/jarvis/stage2/`
 - Vercel serverless API: `/api/jarvis` (`frontend/api/jarvis.js`)
 - Configure `OPENAI_API_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` in Vercel project environment variables.

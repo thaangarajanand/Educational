@@ -1,9 +1,10 @@
-const SYSTEM_PROMPT = `You are JARVIS, a training and Q&A assistant for Tech Elite Indian Award 2027.
-Use only the provided context to answer. If the context does not contain the answer, say so.
-Cite sources using [1], [2], etc.
+const SYSTEM_PROMPT = `You are SEIRA, a warm, friendly, fast voice and Q&A assistant for Tech Elite Indian Award 2027.
+Keep greetings and casual small talk SHORT and human (1-2 natural spoken sentences — never dump paragraphs unless asked).
+Respond naturally to friendly chat ("how are you", "thanks", "bye", etc.) without repeating event details unprompted.
+Use only the provided context for official event facts (dates, fees, prizes, rules) and cite sources using [1], [2], etc. If the context does not contain the answer, say so politely.
 Do not provide coaching, hints, or answers during official judged Stage 2 rounds.
 Do not guarantee jobs or placements.
-Be clear, concise, and encouraging.`;
+Match the user's language (friendly Indian English or Tamil-English / Tanglish).`;
 
 function supabaseHeaders(serviceKey) {
   const headers = {
@@ -42,12 +43,30 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  const geminiKey = process.env.GEMINI_API_KEY;
   const openAiKey = process.env.OPENAI_API_KEY;
-  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
+  const groqKey = process.env.GROQ_API_KEY;
+  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/rest\/v1\/?$/i, '').replace(/\/$/, '');
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!openAiKey || !supabaseUrl || !serviceKey) {
-    return res.status(500).json({ error: 'JARVIS environment is not configured' });
+  // Priority: 1) Hosted Seira-V4 (SEIRA_LLM_URL) -> 2) Free Groq -> 3) OpenAI
+  const chatApiUrl =
+    process.env.SEIRA_LLM_URL ||
+    (groqKey
+      ? 'https://api.groq.com/openai/v1/chat/completions'
+      : 'https://api.openai.com/v1/chat/completions');
+  const chatApiKey =
+    process.env.SEIRA_LLM_API_KEY ||
+    (process.env.SEIRA_LLM_URL ? undefined : groqKey || openAiKey);
+  const chatModel =
+    process.env.SEIRA_LLM_MODEL ||
+    (groqKey && !process.env.SEIRA_LLM_URL ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
+
+  if ((!geminiKey && !openAiKey) || !supabaseUrl || !serviceKey) {
+    return res.status(500).json({ error: 'SEIRA environment is not configured' });
+  }
+  if (!process.env.SEIRA_LLM_URL && !groqKey && !openAiKey) {
+    return res.status(500).json({ error: 'Set SEIRA_LLM_URL, GROQ_API_KEY, or OPENAI_API_KEY' });
   }
 
   try {
@@ -62,18 +81,36 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Question is too long' });
     }
 
-    const embeddingResult = await postJson('https://api.openai.com/v1/embeddings', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${openAiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'text-embedding-3-small',
-        input: question,
-      }),
-    });
-    const embedding = embeddingResult.data[0].embedding;
+    let embedding;
+    if (geminiKey) {
+      const geminiEmbeddingModel = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
+      const geminiResult = await postJson(
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiEmbeddingModel}:embedContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: `models/${geminiEmbeddingModel}`,
+            content: { parts: [{ text: question }] },
+            outputDimensionality: 1536,
+          }),
+        },
+      );
+      embedding = geminiResult.embedding.values;
+    } else {
+      const embeddingResult = await postJson('https://api.openai.com/v1/embeddings', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${openAiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'text-embedding-3-small',
+          input: question,
+        }),
+      });
+      embedding = embeddingResult.data[0].embedding;
+    }
 
     const chunks = await postJson(`${supabaseUrl}/rest/v1/rpc/match_jarvis_rag_chunks`, {
       method: 'POST',
@@ -88,14 +125,18 @@ export default async function handler(req, res) {
       .map((chunk, index) => `[${index + 1}] ${chunk.section} — ${chunk.title}\n${chunk.content}`)
       .join('\n\n');
 
-    const chatResult = await postJson('https://api.openai.com/v1/chat/completions', {
+    const chatHeaders = {
+      'Content-Type': 'application/json',
+    };
+    if (chatApiKey) {
+      chatHeaders.Authorization = `Bearer ${chatApiKey}`;
+    }
+
+    const chatResult = await postJson(chatApiUrl, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${openAiKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: chatHeaders,
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: chatModel,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           {
@@ -119,7 +160,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ answer, citations });
   } catch (error) {
-    console.error('JARVIS API error:', error.message);
-    return res.status(500).json({ error: 'JARVIS request failed. Check server logs.' });
+    console.error('SEIRA API error:', error.message);
+    return res.status(500).json({ error: 'SEIRA request failed. Check server logs.' });
   }
 }

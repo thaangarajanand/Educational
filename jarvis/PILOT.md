@@ -1,4 +1,4 @@
-# JARVIS Small-Group Pilot Plan
+# SEIRA Small-Group Pilot Plan
 
 **Status:** Preparation only. No student pilot has been run yet.
 
@@ -7,7 +7,7 @@
 - 5–10 participants
 - Training and Q&A mode only
 - Use dummy or anonymized data in prototypes
-- No JARVIS coaching during official judged Stage 2 rounds
+- No SEIRA coaching during official judged Stage 2 rounds
 
 ## Pilot steps
 

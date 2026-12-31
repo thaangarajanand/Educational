@@ -3,7 +3,7 @@ import { Toaster, toast } from 'react-hot-toast';
 import { Layout } from './components/Layout';
 import Auth from './components/Auth';
 import { ChatInterface } from './components/ChatInterface';
-import { JarvisChatWidget } from './components/JarvisChatWidget';
+import { SeiraChatWidget } from './components/SeiraChatWidget';
 import { Dashboard } from './components/Dashboard';
 import { QuizInterface } from './components/QuizInterface';
 import { ProgressTracking } from './components/ProgressTracking';
@@ -22,6 +22,7 @@ import {
 import { Subject, Quiz, User, QuizResult } from './types';
 
 import { ManageAdminsPage } from './components/ManageAdminsPage';
+import { SeiraAdminPage } from './components/SeiraAdminPage';
 import { AmsPage } from './components/AmsPage';
 import { supabaseClient } from './lib/supabase';
 
@@ -300,6 +301,15 @@ function App() {
         toast.error('Manage Admins is restricted to Super Admin thangarajanands@gmail.com.');
         return <Dashboard user={user} subjects={subjects} onSubjectSelect={handleSubjectSelect} />;
       }
+      case 'seira-admin': {
+        const userEmail = session?.user?.email?.toLowerCase() || '';
+        const isSuperAdmin = userEmail === 'thangarajanands@gmail.com' || Boolean(session?.user?.user_metadata?.superAdmin);
+        if (isSuperAdmin) {
+          return <SeiraAdminPage session={session} />;
+        }
+        toast.error('SEIRA Monthly Rankings are restricted to Super Admin only.');
+        return <Dashboard user={user} subjects={subjects} onSubjectSelect={handleSubjectSelect} />;
+      }
       default:
         return <Dashboard user={user} subjects={subjects} onSubjectSelect={handleSubjectSelect} />;
     }
@@ -325,7 +335,7 @@ function App() {
       <>
         {errorBanner}
         <Auth />
-        <JarvisChatWidget />
+        <SeiraChatWidget />
       </>
     );
   }
@@ -335,7 +345,7 @@ function App() {
       <Layout currentPage={currentPage} onPageChange={setCurrentPage} session={session} hasAmsAccess={roleAccess.hasAmsAccess}>
         {renderCurrentPage()}
       </Layout>
-      <JarvisChatWidget />
+      <SeiraChatWidget />
       <Toaster 
         position="top-right"
         toastOptions={{

@@ -1,8 +1,8 @@
-# JARVIS Local Security Review
+# SEIRA Local Security Review
 
 ## Checks completed
 
-- No potential secret patterns were found in the JARVIS source scan.
+- No potential secret patterns were found in the SEIRA source scan.
 - Supabase row-level security is enabled with no public read or write policies.
 - The service-role key is used only by the server-side ingestion script, not by frontend code.
 - Prototype answers are inserted with `textContent`, not user-controlled HTML.

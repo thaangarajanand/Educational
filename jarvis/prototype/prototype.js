@@ -17,7 +17,7 @@ const sampleAnswers = [
   {
     keywords: ['stage 2', '4-hour', '4 hour', 'challenge'],
     answer:
-      'Stage 2 is a 4-hour live industrial team challenge. JARVIS does not provide coaching, hints, or answers during judged Stage 2 rounds.',
+      'Stage 2 is a 4-hour live industrial team challenge. SEIRA does not provide coaching, hints, or answers during judged Stage 2 rounds.',
   },
   {
     keywords: ['prize', 'winner', 'scholarship', 'cash'],
@@ -97,7 +97,7 @@ function speakAnswer(text) {
   window.speechSynthesis.speak(utterance);
 }
 
-async function askJarvis() {
+async function askSeira() {
   const question = questionInput.value.trim();
   if (!question) return;
 
@@ -129,12 +129,12 @@ async function askJarvis() {
     speakAnswer(data.answer);
   } catch {
     const answer = findAnswer(questionInput.value);
-    answerElement.textContent = `${answer}\n\n(Local prototype fallback: JARVIS API unavailable.)`;
+    answerElement.textContent = `${answer}\n\n(Local prototype fallback: SEIRA API unavailable.)`;
     speakAnswer(answer);
   }
 }
 
-askButton.addEventListener('click', askJarvis);
+askButton.addEventListener('click', askSeira);
 
 stopButton.addEventListener('click', () => {
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();

@@ -1,0 +1,31 @@
+{
+  "version": "v4",
+  "base_model": "mistralai/Mistral-7B-Instruct-v0.3",
+  "method": "QLoRA + PEFT + RAG + Prefix KV Cache",
+  "source": "unified_knowledge_base.txt",
+  "source_sha256": "88ccadd4032bb810dbd9fbaa16a73ceb41c8d314f741f62e8621cb0b4888de1d",
+  "concept_count": 34,
+  "train_example_count": 457,
+  "eval_example_count": 35,
+  "category_counts": {
+    "core_en": 33,
+    "core_tanglish": 20,
+    "job_guard": 22,
+    "chat_en": 30,
+    "chat_ta": 16,
+    "stage2_refusal": 25,
+    "missing_context": 25,
+    "concept_overview": 34,
+    "concept_stack": 34,
+    "concept_problem": 34,
+    "concept_pitch": 34,
+    "concept_tanglish": 34,
+    "concept_domain_tanglish": 34,
+    "concept_mvp": 34,
+    "concept_stack_tanglish": 34,
+    "concept_top": 2,
+    "validation": 12
+  },
+  "train_output": "seira_mistral_train.jsonl",
+  "eval_output": "seira_eval.jsonl"
+}
