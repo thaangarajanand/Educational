@@ -102,14 +102,14 @@ jobs:
         run: rm -f "$RUNNER_TEMP/seira-release.jks"
 
       - name: Upload SEIRA Android APK (direct install)
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: SEIRA-SaiEliteIndia-Android-APK
           path: educational/frontend/android/SEIRA-SaiEliteIndia-debug.apk
           retention-days: 90
 
       - name: Upload Google Play Store AAB Bundle
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: SEIRA-SaiEliteIndia-PlayStore-AAB
           path: educational/frontend/android/SEIRA-SaiEliteIndia-*-release.aab
