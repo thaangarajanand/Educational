@@ -356,8 +356,8 @@ export function SeiraChatWidget() {
     setIsListening(false);
   }, []);
 
-  const askQuestionRef = useRef<(q: string) => void>(() => {});
-  const startListeningRef = useRef<() => void>(() => {});
+  const askQuestionRef = useRef<(q: string) => void>(() => { });
+  const startListeningRef = useRef<() => void>(() => { });
 
   const scheduleAutoListen = useCallback(() => {
     if (restartListenTimerRef.current !== null) {
@@ -429,10 +429,10 @@ export function SeiraChatWidget() {
           curEmotion === 'laugh'
             ? 1.14
             : curEmotion === 'hearts'
-            ? 1.09
-            : curEmotion === 'wink-kiss'
-            ? 1.08
-            : 1.03;
+              ? 1.09
+              : curEmotion === 'wink-kiss'
+                ? 1.08
+                : 1.03;
         utterance.rate = curEmotion === 'laugh' ? 1.02 : 0.94;
         utterance.pitch = idx === 0 ? activePitchBase : Math.max(0.98, activePitchBase - 0.04);
 
@@ -571,7 +571,7 @@ export function SeiraChatWidget() {
     isSpeakingRef.current = true;
     if (transformVideoRef.current) {
       transformVideoRef.current.currentTime = 0;
-      void transformVideoRef.current.play().catch(() => {});
+      void transformVideoRef.current.play().catch(() => { });
     }
 
     const words = INTRO_GREETING.split(' ');
@@ -648,11 +648,22 @@ export function SeiraChatWidget() {
       let replyText = '';
       let replyCitations: Citation[] = [];
 
-      // Tier 1: Live /api/jarvis (RAG + hosted Seira LLM endpoint)
+      // Tier 1: Live /api/jarvis (uses full domain inside Android/iOS Capacitor app)
       try {
+        const isNativeApp = Boolean(
+          typeof window !== 'undefined' &&
+            (
+              window as unknown as {
+                Capacitor?: { isNativePlatform?: () => boolean };
+              }
+            ).Capacitor?.isNativePlatform?.()
+        );
+        const apiEndpoint = isNativeApp
+          ? 'https://www.saieliteindia.info/api/jarvis'
+          : '/api/jarvis';
         const controller = new AbortController();
         const timeoutId = window.setTimeout(() => controller.abort(), 16000);
-        const response = await fetch('/api/jarvis', {
+        const response = await fetch(apiEndpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ question, history: historySnapshot }),
@@ -862,29 +873,27 @@ export function SeiraChatWidget() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.97 }}
             transition={{ duration: 0.25 }}
-            className={`pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-cyan-500/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur-xl transition-all duration-300 ${
-              isExpanded
+            className={`pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-cyan-500/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur-xl transition-all duration-300 ${isExpanded
                 ? 'w-[min(96vw,900px)] h-[min(93vh,830px)]'
                 : 'w-[min(94vw,470px)] h-[min(86vh,725px)]'
-            }`}
+              }`}
             aria-label="SEIRA voice assistant"
           >
             <header className="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/80 px-3 py-2">
               <div className="flex items-center gap-2 min-w-0">
                 <div
-                  className={`h-10 w-10 shrink-0 overflow-hidden rounded-xl border bg-slate-950 transition-all duration-500 ${
-                    isListening
+                  className={`h-10 w-10 shrink-0 overflow-hidden rounded-xl border bg-slate-950 transition-all duration-500 ${isListening
                       ? 'border-rose-400 shadow-[0_0_16px_rgba(251,113,133,0.85)]'
                       : emotion === 'hearts'
-                      ? 'border-pink-400 shadow-[0_0_18px_rgba(244,114,182,0.85)]'
-                      : emotion === 'wink-kiss'
-                      ? 'border-fuchsia-400 shadow-[0_0_18px_rgba(232,121,249,0.85)]'
-                      : emotion === 'laugh'
-                      ? 'border-yellow-300 shadow-[0_0_18px_rgba(253,224,71,0.85)]'
-                      : isSpeaking
-                      ? 'border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.8)]'
-                      : 'border-amber-400/60'
-                  }`}
+                        ? 'border-pink-400 shadow-[0_0_18px_rgba(244,114,182,0.85)]'
+                        : emotion === 'wink-kiss'
+                          ? 'border-fuchsia-400 shadow-[0_0_18px_rgba(232,121,249,0.85)]'
+                          : emotion === 'laugh'
+                            ? 'border-yellow-300 shadow-[0_0_18px_rgba(253,224,71,0.85)]'
+                            : isSpeaking
+                              ? 'border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.8)]'
+                              : 'border-amber-400/60'
+                    }`}
                 >
                   <img
                     src={avatarView === 'animal' ? SUPER_ANIMAL_HD : ANGEL_GIF}
@@ -895,32 +904,31 @@ export function SeiraChatWidget() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-white">SEIRA HD</p>
                   <p
-                    className={`flex items-center gap-1 text-[10px] ${
-                      isListening
+                    className={`flex items-center gap-1 text-[10px] ${isListening
                         ? 'text-rose-300'
                         : emotion === 'hearts'
-                        ? 'text-pink-300'
-                        : emotion === 'wink-kiss'
-                        ? 'text-fuchsia-300'
-                        : emotion === 'laugh'
-                        ? 'text-yellow-300'
-                        : 'text-amber-300'
-                    }`}
+                          ? 'text-pink-300'
+                          : emotion === 'wink-kiss'
+                            ? 'text-fuchsia-300'
+                            : emotion === 'laugh'
+                              ? 'text-yellow-300'
+                              : 'text-amber-300'
+                      }`}
                   >
                     <Sparkles className="h-3 w-3" />
                     {isListening
                       ? 'Listening...'
                       : emotion === 'hearts'
-                      ? 'Stage Winner! ❤️'
-                      : emotion === 'wink-kiss'
-                      ? 'Top 120 Finalists 😉💋'
-                      : emotion === 'laugh'
-                      ? 'Laughing! 😄'
-                      : isSpeaking
-                      ? 'Speaking (mouth active)...'
-                      : handsFree
-                      ? 'Voice assistant active'
-                      : 'Angel ↔ Super Animal'}
+                        ? 'Stage Winner! ❤️'
+                        : emotion === 'wink-kiss'
+                          ? 'Top 120 Finalists 😉💋'
+                          : emotion === 'laugh'
+                            ? 'Laughing! 😄'
+                            : isSpeaking
+                              ? 'Speaking (mouth active)...'
+                              : handsFree
+                                ? 'Voice assistant active'
+                                : 'Angel ↔ Super Animal'}
                   </p>
                 </div>
               </div>
@@ -940,11 +948,10 @@ export function SeiraChatWidget() {
                     setDraftKey(groqKey);
                     setShowKeyInput((open) => !open);
                   }}
-                  className={`rounded-lg p-1.5 transition-colors ${
-                    groqKey.trim().startsWith('gsk_')
+                  className={`rounded-lg p-1.5 transition-colors ${groqKey.trim().startsWith('gsk_')
                       ? 'text-emerald-400 hover:bg-slate-800'
                       : 'text-amber-300 hover:bg-slate-800'
-                  }`}
+                    }`}
                   aria-label="Connect free Groq LLM API key"
                   title={
                     groqKey.trim().startsWith('gsk_')
@@ -957,11 +964,10 @@ export function SeiraChatWidget() {
                 <button
                   type="button"
                   onClick={toggleVoiceOutput}
-                  className={`rounded-lg p-1.5 transition-colors ${
-                    autoVoice
+                  className={`rounded-lg p-1.5 transition-colors ${autoVoice
                       ? 'text-cyan-300 hover:bg-slate-800'
                       : 'text-slate-500 hover:bg-slate-800 hover:text-slate-300'
-                  }`}
+                    }`}
                   aria-label={autoVoice ? 'Mute automatic voice replies' : 'Enable automatic voice replies'}
                   title={autoVoice ? 'Auto-voice ON (click to mute)' : 'Auto-voice OFF (click to enable)'}
                 >
@@ -1043,31 +1049,29 @@ export function SeiraChatWidget() {
                   emotion === 'laugh'
                     ? { y: [0, -5, 0, -4, 0], rotate: [0, -1, 1, -0.6, 0] }
                     : isSpeaking
-                    ? { scale: [1, 1.012, 1] }
-                    : { y: 0, rotate: 0, scale: 1 }
+                      ? { scale: [1, 1.012, 1] }
+                      : { y: 0, rotate: 0, scale: 1 }
                 }
                 transition={
                   emotion === 'laugh'
                     ? { duration: 0.65, repeat: Infinity, ease: 'easeInOut' }
                     : isSpeaking
-                    ? { duration: 0.9, repeat: Infinity, ease: 'easeInOut' }
-                    : { duration: 0.3 }
+                      ? { duration: 0.9, repeat: Infinity, ease: 'easeInOut' }
+                      : { duration: 0.3 }
                 }
-                className={`relative w-full overflow-hidden rounded-xl border bg-slate-950 transition-all duration-500 ${
-                  isExpanded ? 'h-[min(46vh,440px)]' : 'h-[248px]'
-                } ${
-                  isListening
+                className={`relative w-full overflow-hidden rounded-xl border bg-slate-950 transition-all duration-500 ${isExpanded ? 'h-[min(46vh,440px)]' : 'h-[248px]'
+                  } ${isListening
                     ? 'border-rose-400/80 shadow-[0_0_28px_rgba(251,113,133,0.45)]'
                     : emotion === 'hearts'
-                    ? 'border-pink-400/85 shadow-[0_0_32px_rgba(244,114,182,0.55)]'
-                    : emotion === 'wink-kiss'
-                    ? 'border-fuchsia-400/85 shadow-[0_0_34px_rgba(232,121,249,0.55)]'
-                    : emotion === 'laugh'
-                    ? 'border-yellow-300/85 shadow-[0_0_32px_rgba(253,224,71,0.5)]'
-                    : isSpeaking
-                    ? 'border-amber-300/80 shadow-[0_0_28px_rgba(251,191,36,0.4)]'
-                    : 'border-amber-400/45 shadow-[0_0_22px_rgba(251,191,36,0.22)]'
-                }`}
+                      ? 'border-pink-400/85 shadow-[0_0_32px_rgba(244,114,182,0.55)]'
+                      : emotion === 'wink-kiss'
+                        ? 'border-fuchsia-400/85 shadow-[0_0_34px_rgba(232,121,249,0.55)]'
+                        : emotion === 'laugh'
+                          ? 'border-yellow-300/85 shadow-[0_0_32px_rgba(253,224,71,0.5)]'
+                          : isSpeaking
+                            ? 'border-amber-300/80 shadow-[0_0_28px_rgba(251,191,36,0.4)]'
+                            : 'border-amber-400/45 shadow-[0_0_22px_rgba(251,191,36,0.22)]'
+                  }`}
               >
                 {/* Layer 1: Repeating 1280x720 HD Angel <-> Super Animal Transformation Video */}
                 <video
@@ -1082,11 +1086,10 @@ export function SeiraChatWidget() {
                   disablePictureInPicture
                   draggable={false}
                   onContextMenu={(e) => e.preventDefault()}
-                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${
-                    avatarView === 'transform'
+                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${avatarView === 'transform'
                       ? 'scale-100 opacity-100'
                       : 'scale-95 opacity-0 pointer-events-none'
-                  }`}
+                    }`}
                 />
 
                 {/* Layer 2: Winged Golden Angel GIF */}
@@ -1095,11 +1098,10 @@ export function SeiraChatWidget() {
                   alt="SEIRA winged angel"
                   draggable={false}
                   onContextMenu={(e) => e.preventDefault()}
-                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${
-                    avatarView === 'angel'
+                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${avatarView === 'angel'
                       ? 'scale-100 opacity-100'
                       : 'scale-105 opacity-0 pointer-events-none'
-                  }`}
+                    }`}
                 />
 
                 {/* Layer 3: Full 4-Megapixel (2238x1792) Super Animal HD Portrait */}
@@ -1108,11 +1110,10 @@ export function SeiraChatWidget() {
                   alt="SEIRA Super Animal 4MP HD"
                   draggable={false}
                   onContextMenu={(e) => e.preventDefault()}
-                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${
-                    avatarView === 'animal'
+                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${avatarView === 'animal'
                       ? 'scale-100 opacity-100'
                       : 'scale-105 opacity-0 pointer-events-none'
-                  }`}
+                    }`}
                 />
 
                 {/* Speaking-Only Ambient Aura (strictly off when idle) */}
@@ -1265,34 +1266,32 @@ export function SeiraChatWidget() {
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-transparent px-2.5 py-2">
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`h-2 w-2 rounded-full ${
-                        isListening
+                      className={`h-2 w-2 rounded-full ${isListening
                           ? 'bg-rose-400 shadow-[0_0_8px_#fb7185] animate-ping'
                           : isSpeaking
-                          ? 'bg-amber-300 shadow-[0_0_10px_#fcd34d] animate-pulse'
-                          : 'bg-cyan-300 shadow-[0_0_8px_#67e8f9]'
-                      }`}
+                            ? 'bg-amber-300 shadow-[0_0_10px_#fcd34d] animate-pulse'
+                            : 'bg-cyan-300 shadow-[0_0_8px_#67e8f9]'
+                        }`}
                     />
                     <span className="text-[10px] font-bold tracking-wider text-white uppercase">
                       {isListening
                         ? 'Listening'
                         : avatarView === 'transform'
-                        ? 'HD Loop'
-                        : avatarView === 'angel'
-                        ? 'SEIRA Angel'
-                        : 'Super Animal 4MP'}
+                          ? 'HD Loop'
+                          : avatarView === 'angel'
+                            ? 'SEIRA Angel'
+                            : 'Super Animal 4MP'}
                     </span>
                   </div>
 
                   {/* Centered Animated Mouth (closed thin line when silent, opens when chatting/speaking!) */}
                   <div
-                    className={`flex items-center justify-center rounded-full border px-3 py-1 transition-all duration-200 ${
-                      isSpeaking
+                    className={`flex items-center justify-center rounded-full border px-3 py-1 transition-all duration-200 ${isSpeaking
                         ? emotion === 'laugh'
                           ? 'border-yellow-300/90 bg-amber-950/80 shadow-[0_0_14px_rgba(253,224,71,0.75)]'
                           : 'border-amber-300/80 bg-slate-950/85 shadow-[0_0_14px_rgba(251,191,36,0.65)]'
                         : 'border-white/15 bg-slate-950/65'
-                    }`}
+                      }`}
                     title={isSpeaking ? 'Speaking — mouth animated' : 'Idle — mouth closed'}
                   >
                     {isSpeaking ? (
@@ -1312,17 +1311,16 @@ export function SeiraChatWidget() {
                               repeat: Infinity,
                               ease: 'easeInOut',
                             }}
-                            className={`w-[3px] rounded-full ${
-                              emotion === 'laugh'
+                            className={`w-[3px] rounded-full ${emotion === 'laugh'
                                 ? 'bg-yellow-300'
                                 : emotion === 'hearts'
-                                ? 'bg-pink-300'
-                                : emotion === 'wink-kiss'
-                                ? 'bg-fuchsia-300'
-                                : idx === 3
-                                ? 'bg-amber-300'
-                                : 'bg-cyan-300'
-                            }`}
+                                  ? 'bg-pink-300'
+                                  : emotion === 'wink-kiss'
+                                    ? 'bg-fuchsia-300'
+                                    : idx === 3
+                                      ? 'bg-amber-300'
+                                      : 'bg-cyan-300'
+                              }`}
                           />
                         ))}
                       </div>
@@ -1334,11 +1332,10 @@ export function SeiraChatWidget() {
                   <button
                     type="button"
                     onClick={toggleHandsFree}
-                    className={`pointer-events-auto rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                      handsFree
+                    className={`pointer-events-auto rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${handsFree
                         ? 'border-rose-400/70 bg-rose-500/25 text-rose-100 hover:bg-rose-500/35'
                         : 'border-amber-300/40 bg-slate-950/75 text-amber-200 hover:bg-slate-900'
-                    }`}
+                      }`}
                   >
                     {handsFree ? 'Hands-free ON' : 'Voice mode'}
                   </button>
@@ -1353,11 +1350,10 @@ export function SeiraChatWidget() {
                       key={mode}
                       type="button"
                       onClick={() => setAvatarView(mode)}
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                        avatarView === mode
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${avatarView === mode
                           ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60'
                           : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
-                      }`}
+                        }`}
                     >
                       {mode === 'transform' ? 'Loop Transform' : mode === 'angel' ? 'Angel' : 'Super Animal'}
                     </button>
@@ -1416,11 +1412,10 @@ export function SeiraChatWidget() {
                   className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[88%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
-                      message.role === 'user'
+                    className={`max-w-[88%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${message.role === 'user'
                         ? 'bg-cyan-600 text-white'
                         : 'bg-slate-900 text-slate-100 border border-slate-800'
-                    }`}
+                      }`}
                   >
                     <p className="whitespace-pre-wrap">{message.content}</p>
                     {message.role === 'assistant' && (
@@ -1479,11 +1474,10 @@ export function SeiraChatWidget() {
                 <button
                   type="button"
                   onClick={toggleMic}
-                  className={`rounded-xl p-2 transition-all ${
-                    isListening
+                  className={`rounded-xl p-2 transition-all ${isListening
                       ? 'bg-rose-500 text-white shadow-[0_0_16px_rgba(244,63,94,0.7)] animate-pulse'
                       : 'border border-slate-700 bg-slate-950 text-cyan-300 hover:border-cyan-400 hover:text-cyan-200'
-                  }`}
+                    }`}
                   aria-label={isListening ? 'Stop listening' : 'Speak your question'}
                   title={
                     speechSupported
@@ -1521,13 +1515,12 @@ export function SeiraChatWidget() {
         onClick={() => setIsOpen((open) => !open)}
         animate={{ y: [0, -6, 0] }}
         transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-        className={`pointer-events-auto relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 bg-gradient-to-br from-cyan-500 via-blue-600 to-purple-600 text-white ${
-          isListening
+        className={`pointer-events-auto relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 bg-gradient-to-br from-cyan-500 via-blue-600 to-purple-600 text-white ${isListening
             ? 'border-rose-400 shadow-[0_0_28px_rgba(244,63,94,0.65)]'
             : isAngelVisible
-            ? 'border-amber-300/80 shadow-[0_0_28px_rgba(251,191,36,0.5)]'
-            : 'border-cyan-400/70 shadow-[0_0_28px_rgba(34,211,238,0.45)]'
-        }`}
+              ? 'border-amber-300/80 shadow-[0_0_28px_rgba(251,191,36,0.5)]'
+              : 'border-cyan-400/70 shadow-[0_0_28px_rgba(34,211,238,0.45)]'
+          }`}
         aria-label={isOpen ? 'Close SEIRA chatbot' : 'Open SEIRA chatbot'}
         title="Open SEIRA voice assistant"
       >

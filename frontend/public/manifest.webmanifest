@@ -1,0 +1,24 @@
+{
+  "name": "SEIRA — Sai Elite India Educational",
+  "short_name": "SEIRA AI",
+  "description": "Official AI Voice Assistant & STEM Robotics Learning App by Sai Elite India (R) — Tech Elite Indian Award 2027.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#030712",
+  "theme_color": "#030712",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

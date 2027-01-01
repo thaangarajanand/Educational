@@ -549,6 +549,29 @@ async function callGeminiChat({ geminiKey, systemText, history, question, maxTok
 }
 
 export default async function handler(req, res) {
+  // Allow cross-origin requests from Android APK & iOS Capacitor WebViews
+  const origin = req.headers?.origin || '';
+  const allowedOrigins = new Set([
+    'https://www.saieliteindia.info',
+    'https://saieliteindia.info',
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+    'ionic://localhost',
+  ]);
+  if (allowedOrigins.has(origin) || origin.endsWith('.vercel.app')) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', 'https://www.saieliteindia.info');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Vary', 'Origin');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
