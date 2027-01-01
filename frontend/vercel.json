@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!jarvis|api).*)",
+      "source": "/((?!jarvis|api|privacy).*)",
       "destination": "/index.html"
     }
   ]
