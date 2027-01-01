@@ -17,6 +17,13 @@ import {
 } from 'lucide-react';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { answerFromLocalKnowledge } from '../data/seiraKnowledge';
+import {
+  isNativeApp,
+  nativeSpeak,
+  nativeStartListening,
+  nativeStopListening,
+  nativeStopSpeaking,
+} from '../lib/nativeVoice';
 
 interface Citation {
   source?: string;
@@ -298,7 +305,8 @@ export function SeiraChatWidget() {
   selectedVoiceRef.current = selectedVoice;
   emotionRef.current = emotion;
 
-  const speechSupported = Boolean(getSpeechRecognitionCtor());
+  const nativeMode = isNativeApp();
+  const speechSupported = nativeMode || Boolean(getSpeechRecognitionCtor());
 
   const clearTimers = useCallback(() => {
     if (captionTimerRef.current !== null) {
@@ -344,6 +352,9 @@ export function SeiraChatWidget() {
       window.clearTimeout(restartListenTimerRef.current);
       restartListenTimerRef.current = null;
     }
+    if (isNativeApp()) {
+      void nativeStopListening();
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onend = null;
@@ -376,7 +387,8 @@ export function SeiraChatWidget() {
 
   const speakText = useCallback(
     (text: string, { force = false, afterSpeak }: { force?: boolean; afterSpeak?: () => void } = {}) => {
-      if ((!autoVoiceRef.current && !force) || !('speechSynthesis' in window)) {
+      const native = isNativeApp();
+      if ((!autoVoiceRef.current && !force) || (!native && !('speechSynthesis' in window))) {
         afterSpeak?.();
         scheduleAutoListen();
         return;
@@ -385,7 +397,11 @@ export function SeiraChatWidget() {
       stopListening();
       speakRunIdRef.current += 1;
       const mySpeakRun = speakRunIdRef.current;
-      window.speechSynthesis.cancel();
+      if (native) {
+        void nativeStopSpeaking();
+      } else if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
       const cleaned = cleanTextForSpeech(text);
       if (!cleaned) {
         afterSpeak?.();
@@ -393,8 +409,6 @@ export function SeiraChatWidget() {
         return;
       }
 
-      const availableVoices = window.speechSynthesis.getVoices();
-      const chosenVoice = pickBestHumanVoice(availableVoices, selectedVoiceRef.current, cleaned);
       const chunks = splitForNaturalSpeech(cleaned);
 
       let done = false;
@@ -406,6 +420,39 @@ export function SeiraChatWidget() {
         afterSpeak?.();
         scheduleAutoListen();
       };
+
+      const curEmotion = emotionRef.current;
+      const activePitchBase =
+        curEmotion === 'laugh'
+          ? 1.14
+          : curEmotion === 'hearts'
+            ? 1.09
+            : curEmotion === 'wink-kiss'
+              ? 1.08
+              : 1.03;
+      const activeRate = curEmotion === 'laugh' ? 1.02 : 0.94;
+
+      // Native Android / iOS TTS engine (reliable inside APK & iOS WebViews)
+      if (native) {
+        setIsSpeaking(true);
+        isSpeakingRef.current = true;
+        void (async () => {
+          try {
+            for (let i = 0; i < chunks.length; i += 1) {
+              if (mySpeakRun !== speakRunIdRef.current || !isOpenRef.current) break;
+              const lang = containsTamilScript(chunks[i]) ? 'ta-IN' : 'en-IN';
+              const pitch = i === 0 ? activePitchBase : Math.max(0.98, activePitchBase - 0.04);
+              await nativeSpeak(chunks[i], { lang, rate: activeRate, pitch });
+            }
+          } finally {
+            if (mySpeakRun === speakRunIdRef.current) onFinish();
+          }
+        })();
+        return;
+      }
+
+      const availableVoices = window.speechSynthesis.getVoices();
+      const chosenVoice = pickBestHumanVoice(availableVoices, selectedVoiceRef.current, cleaned);
 
       const speakChunk = (idx: number) => {
         if (mySpeakRun !== speakRunIdRef.current || !isOpenRef.current) {
@@ -423,17 +470,7 @@ export function SeiraChatWidget() {
         } else {
           utterance.lang = containsTamilScript(chunks[idx]) ? 'ta-IN' : 'en-IN';
         }
-        // Slightly unhurried cadence & warm pitch tuned to active emotion
-        const curEmotion = emotionRef.current;
-        const activePitchBase =
-          curEmotion === 'laugh'
-            ? 1.14
-            : curEmotion === 'hearts'
-              ? 1.09
-              : curEmotion === 'wink-kiss'
-                ? 1.08
-                : 1.03;
-        utterance.rate = curEmotion === 'laugh' ? 1.02 : 0.94;
+        utterance.rate = activeRate;
         utterance.pitch = idx === 0 ? activePitchBase : Math.max(0.98, activePitchBase - 0.04);
 
         utterance.onstart = () => {
@@ -468,6 +505,48 @@ export function SeiraChatWidget() {
   );
 
   const startListening = useCallback(() => {
+    // Native Android / iOS Speech Recognition plugin (fixes hands-free inside APK & iOS!)
+    if (isNativeApp()) {
+      stopListening();
+      void nativeStopSpeaking();
+      setIsSpeaking(false);
+      isSpeakingRef.current = false;
+      setVoiceStatus(null);
+
+      let heardFinal = '';
+      void nativeStartListening({
+        language: 'en-IN',
+        onStart: () => {
+          setIsListening(true);
+          setVoiceStatus('Listening... speak your question');
+        },
+        onInterim: (text) => {
+          setInput(text);
+        },
+        onFinal: (text) => {
+          heardFinal = text;
+          setInput(text);
+        },
+        onError: (msg) => {
+          setVoiceStatus(msg);
+          if (/denied|not installed|disabled/i.test(msg)) {
+            setHandsFree(false);
+          }
+        },
+        onEnd: () => {
+          setIsListening(false);
+          const spoken = heardFinal.trim();
+          if (spoken) {
+            setVoiceStatus(null);
+            askQuestionRef.current(spoken);
+          } else if (handsFreeRef.current && isOpenRef.current && !isLoadingRef.current && !isSpeakingRef.current) {
+            scheduleAutoListen();
+          }
+        },
+      });
+      return;
+    }
+
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setVoiceStatus('Voice input is not supported in this browser. Try Chrome or Edge.');
@@ -596,6 +675,17 @@ export function SeiraChatWidget() {
     };
 
     fallbackTimerRef.current = window.setTimeout(finishOnce, 5000);
+
+    if (autoVoiceRef.current && isNativeApp()) {
+      void (async () => {
+        try {
+          await nativeSpeak(INTRO_GREETING, { lang: 'en-IN', rate: 0.96, pitch: 1.03 });
+        } finally {
+          finishOnce();
+        }
+      })();
+      return;
+    }
 
     if (autoVoiceRef.current && 'speechSynthesis' in window) {
       const utterance = new SpeechSynthesisUtterance(INTRO_GREETING);
@@ -798,6 +888,7 @@ export function SeiraChatWidget() {
     }
     if (!isOpen) {
       stopListening();
+      void nativeStopSpeaking();
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       setIsSpeaking(false);
       isSpeakingRef.current = false;
@@ -820,8 +911,9 @@ export function SeiraChatWidget() {
   const toggleVoiceOutput = () => {
     setAutoVoice((prev) => {
       const next = !prev;
-      if (!next && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+      if (!next) {
+        void nativeStopSpeaking();
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         setIsSpeaking(false);
         isSpeakingRef.current = false;
       }
@@ -1433,6 +1525,7 @@ export function SeiraChatWidget() {
                             type="button"
                             onClick={() => {
                               speakRunIdRef.current += 1;
+                              void nativeStopSpeaking();
                               if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                               setIsSpeaking(false);
                               isSpeakingRef.current = false;
