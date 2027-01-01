@@ -414,11 +414,12 @@ export function SeiraChatWidget() {
     if (!handsFreeRef.current || !isOpenRef.current || isLoadingRef.current || isSpeakingRef.current) {
       return;
     }
+    const delayMs = isNativeApp() ? 900 : 400;
     restartListenTimerRef.current = window.setTimeout(() => {
       if (handsFreeRef.current && isOpenRef.current && !isLoadingRef.current && !isSpeakingRef.current) {
         startListeningRef.current();
       }
-    }, 400);
+    }, delayMs);
   }, []);
 
   const speakText = useCallback(
@@ -567,15 +568,17 @@ export function SeiraChatWidget() {
           setVoiceStatus(msg);
           if (/denied|not installed|disabled/i.test(msg)) {
             setHandsFree(false);
+            handsFreeRef.current = false;
           }
         },
-        onEnd: () => {
+        onEnd: (hadSpeech) => {
           setIsListening(false);
           const spoken = heardFinal.trim();
-          if (spoken) {
+          if (hadSpeech && spoken) {
             setVoiceStatus(null);
             askQuestionRef.current(spoken);
           } else if (handsFreeRef.current && isOpenRef.current && !isLoadingRef.current && !isSpeakingRef.current) {
+            setVoiceStatus('Hands-free listening...');
             scheduleAutoListen();
           }
         },
@@ -959,6 +962,7 @@ export function SeiraChatWidget() {
 
   const toggleMic = () => {
     if (isListening) {
+      handsFreeRef.current = false;
       setHandsFree(false);
       stopListening();
       setVoiceStatus(null);
@@ -972,17 +976,19 @@ export function SeiraChatWidget() {
       setVoiceStatus('Voice assistant mic requires Chrome or Edge.');
       return;
     }
-    setHandsFree((prev) => {
-      const next = !prev;
-      if (next) {
-        if (!autoVoice) setAutoVoice(true);
-        startListening();
-      } else {
-        stopListening();
-        setVoiceStatus(null);
-      }
-      return next;
-    });
+    const next = !handsFreeRef.current;
+    // Update refs synchronously BEFORE starting listener so hands-free loops reliably!
+    handsFreeRef.current = next;
+    setHandsFree(next);
+    if (next) {
+      autoVoiceRef.current = true;
+      setAutoVoice(true);
+      setVoiceStatus('Hands-free ON — speak anytime...');
+      startListening();
+    } else {
+      stopListening();
+      setVoiceStatus(null);
+    }
   };
 
   const handleSubmit = (event: FormEvent) => {

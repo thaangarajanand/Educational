@@ -60,7 +60,7 @@ interface NativeListenCallbacks {
   onInterim?: (text: string) => void;
   onFinal?: (text: string) => void;
   onError?: (message: string) => void;
-  onEnd?: () => void;
+  onEnd?: (hadSpeech: boolean) => void;
 }
 
 let activeHandles: PluginListenerHandle[] = [];
@@ -83,7 +83,10 @@ export async function nativeStopListening(): Promise<void> {
   nativeListenSession += 1;
   await clearNativeListeners();
   try {
-    await SpeechRecognition.stop();
+    const state = await SpeechRecognition.isListening();
+    if (state.listening) {
+      await SpeechRecognition.stop();
+    }
   } catch {
     // Ignore if already stopped
   }
@@ -94,77 +97,70 @@ export async function nativeStartListening(cb: NativeListenCallbacks): Promise<v
   await nativeStopListening();
   const sessionId = ++nativeListenSession;
 
+  let finished = false;
+  const finishOnce = async (hadSpeech: boolean) => {
+    if (finished || sessionId !== nativeListenSession) return;
+    finished = true;
+    await clearNativeListeners();
+    cb.onEnd?.(hadSpeech);
+  };
+
   try {
     const avail = await SpeechRecognition.available();
+    if (sessionId !== nativeListenSession) return;
     if (!avail.available) {
       cb.onError?.('Speech recognition service is not installed or disabled on this device.');
-      cb.onEnd?.();
+      await finishOnce(false);
       return;
     }
 
     const perm = await SpeechRecognition.checkPermissions();
+    if (sessionId !== nativeListenSession) return;
     if (perm.speechRecognition !== 'granted') {
       const requested = await SpeechRecognition.requestPermissions();
+      if (sessionId !== nativeListenSession) return;
       if (requested.speechRecognition !== 'granted') {
         cb.onError?.('Microphone permission denied. Enable Microphone access in App Settings.');
-        cb.onEnd?.();
+        await finishOnce(false);
         return;
       }
     }
 
-    let latestTranscript = '';
-    let finished = false;
-    const finishOnce = async () => {
-      if (finished || sessionId !== nativeListenSession) return;
-      finished = true;
-      await clearNativeListeners();
-      const spoken = latestTranscript.trim();
-      if (spoken) {
-        cb.onFinal?.(spoken);
-      }
-      cb.onEnd?.();
-    };
-
-    const partialHandle = await SpeechRecognition.addListener('partialResults', (data) => {
-      if (sessionId !== nativeListenSession) return;
-      const match = data?.matches?.[0]?.trim();
-      if (match) {
-        latestTranscript = match;
-        cb.onInterim?.(match);
-      }
-    });
-
+    // Listen only for visual 'started' feedback; use partialResults: false so Android's
+    // SpeechRecognizer cleanly resolves onResults() with the FULL phrase or rejects onError()!
     const stateHandle = await SpeechRecognition.addListener('listeningState', (data) => {
       if (sessionId !== nativeListenSession) return;
       if (data?.status === 'started') {
         cb.onStart?.();
-      } else if (data?.status === 'stopped') {
-        void finishOnce();
       }
     });
-
-    activeHandles = [partialHandle, stateHandle];
+    activeHandles = [stateHandle];
     cb.onStart?.();
 
     const result = await SpeechRecognition.start({
       language: cb.language || 'en-IN',
       maxResults: 1,
-      partialResults: true,
+      partialResults: false,
       popup: false,
     });
 
-    if (result?.matches?.[0]?.trim()) {
-      latestTranscript = result.matches[0].trim();
-      cb.onInterim?.(latestTranscript);
-      void finishOnce();
+    if (sessionId !== nativeListenSession) return;
+    const spoken = result?.matches?.[0]?.trim() || '';
+    if (spoken) {
+      cb.onInterim?.(spoken);
+      cb.onFinal?.(spoken);
+      await finishOnce(true);
+    } else {
+      await finishOnce(false);
     }
   } catch (err) {
     if (sessionId !== nativeListenSession) return;
-    await clearNativeListeners();
-    const msg = err instanceof Error ? err.message : String(err || 'Could not start microphone.');
-    if (!/cancel|abort|no match/i.test(msg)) {
+    const msg = err instanceof Error ? err.message : String(err || '');
+    // Ignore normal silence/no-match errors so hands-free loops smoothly
+    const isTransient = /no match|no speech|timeout|didn't understand|cancel|abort|client/i.test(msg);
+    if (msg && !isTransient) {
       cb.onError?.(msg);
     }
-    cb.onEnd?.();
+    await finishOnce(false);
   }
 }
