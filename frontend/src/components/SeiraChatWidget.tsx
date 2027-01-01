@@ -1078,7 +1078,11 @@ export function SeiraChatWidget() {
                   muted={videoMuted}
                   loop
                   playsInline
-                  className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ${
+                  controlsList="nodownload noplaybackrate"
+                  disablePictureInPicture
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${
                     avatarView === 'transform'
                       ? 'scale-100 opacity-100'
                       : 'scale-95 opacity-0 pointer-events-none'
@@ -1089,7 +1093,9 @@ export function SeiraChatWidget() {
                 <img
                   src={ANGEL_GIF}
                   alt="SEIRA winged angel"
-                  className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ${
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${
                     avatarView === 'angel'
                       ? 'scale-100 opacity-100'
                       : 'scale-105 opacity-0 pointer-events-none'
@@ -1100,7 +1106,9 @@ export function SeiraChatWidget() {
                 <img
                   src={SUPER_ANIMAL_HD}
                   alt="SEIRA Super Animal 4MP HD"
-                  className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ${
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`absolute inset-0 h-full w-full select-none object-cover transition-all duration-700 ${
                     avatarView === 'animal'
                       ? 'scale-100 opacity-100'
                       : 'scale-105 opacity-0 pointer-events-none'
