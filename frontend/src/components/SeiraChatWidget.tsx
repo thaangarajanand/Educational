@@ -9,6 +9,7 @@ import {
   Minimize2,
   RotateCcw,
   Send,
+  Smartphone,
   Smile,
   Sparkles,
   Volume2,
@@ -265,6 +266,11 @@ export function SeiraChatWidget() {
   const [autoVoice, setAutoVoice] = useLocalStorage<boolean>('seira-auto-voice', true);
   const [groqKey, setGroqKey] = useLocalStorage<string>('groq_api_key', '');
   const [showKeyInput, setShowKeyInput] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: string }>;
+  } | null>(null);
   const [draftKey, setDraftKey] = useState('');
   const [introStage, setIntroStage] = useState<IntroStage>('angel');
   const [introCaption, setIntroCaption] = useState(INTRO_GREETING);
@@ -307,6 +313,36 @@ export function SeiraChatWidget() {
 
   const nativeMode = isNativeApp();
   const speechSupported = nativeMode || Boolean(getSpeechRecognitionCtor());
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || nativeMode) return;
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setDeferredInstallPrompt(
+        event as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{ outcome: string }>;
+        }
+      );
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+  }, [nativeMode]);
+
+  const handleInstallApp = async () => {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        setDeferredInstallPrompt(null);
+        setShowInstallGuide(false);
+        return;
+      } catch {
+        // Fallback to showing instructions panel
+      }
+    }
+    setShowInstallGuide((open) => !open);
+  };
 
   const clearTimers = useCallback(() => {
     if (captionTimerRef.current !== null) {
@@ -1034,6 +1070,17 @@ export function SeiraChatWidget() {
                 >
                   {isExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
                 </button>
+                {!nativeMode && (
+                  <button
+                    type="button"
+                    onClick={() => void handleInstallApp()}
+                    className="rounded-lg p-1.5 text-emerald-300 hover:bg-slate-800 hover:text-emerald-200"
+                    aria-label="Install SEIRA App on Android or iPhone"
+                    title="Install SEIRA App (Android / iOS)"
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1098,6 +1145,38 @@ export function SeiraChatWidget() {
                 </button>
               </div>
             </header>
+
+            {showInstallGuide && !nativeMode && (
+              <div className="border-b border-emerald-500/30 bg-slate-900/95 px-3 py-2 text-[11px] leading-snug text-slate-200">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <p className="font-bold text-emerald-300">Install SEIRA App — Sai Elite India (R)</p>
+                    <p>
+                      <strong className="text-white">Android (Chrome):</strong> Tap menu (⋮) →{' '}
+                      <span className="text-cyan-300">Install app / Add to Home screen</span>.
+                    </p>
+                    <p>
+                      <strong className="text-white">iPhone / iPad (Safari):</strong> Tap{' '}
+                      <span className="text-cyan-300">Share (□↑) → Add to Home Screen</span>.
+                    </p>
+                    <p className="text-[10px] text-slate-400">
+                      Official Google Play &amp; Apple App Store listings launching soon under Sai Elite India (R).{' '}
+                      <a href="/privacy" target="_blank" rel="noreferrer" className="underline text-cyan-300">
+                        Privacy Policy
+                      </a>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowInstallGuide(false)}
+                    className="rounded p-0.5 text-slate-400 hover:text-white"
+                    aria-label="Close install guide"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {showKeyInput && (
               <div className="border-b border-slate-800 bg-slate-900/95 px-3 py-2 flex flex-col gap-1.5">

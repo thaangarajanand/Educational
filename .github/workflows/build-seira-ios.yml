@@ -1,0 +1,60 @@
+name: Verify & Build SEIRA iOS (Xcode)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify-ios-build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: educational/frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: educational/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build production web bundle
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build
+
+      - name: Sync Capacitor iOS project (Swift Package Manager)
+        run: npx cap sync ios
+
+      - name: Build unsigned iOS Simulator archive (verify zero Xcode errors)
+        working-directory: educational/frontend/ios/App
+        run: |
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package Simulator app preview
+        working-directory: educational/frontend/ios/App
+        run: |
+          mkdir -p out
+          cp -R build/Build/Products/Release-iphonesimulator/App.app out/
+          cd out && zip -r ../SEIRA-SaiEliteIndia-iOS-Simulator.zip App.app
+
+      - name: Upload iOS Simulator build preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: SEIRA-SaiEliteIndia-iOS-Simulator
+          path: educational/frontend/ios/App/SEIRA-SaiEliteIndia-iOS-Simulator.zip
+          retention-days: 30
