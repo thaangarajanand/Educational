@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Heart,
   KeyRound,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   RotateCcw,
   Send,
+  Smile,
   Sparkles,
   Volume2,
   VolumeX,
@@ -30,6 +34,74 @@ interface SeiraMessage {
 }
 
 type IntroStage = 'agent' | 'transition' | 'angel';
+type AvatarViewMode = 'transform' | 'angel' | 'animal';
+type EmotionKind = 'neutral' | 'laugh' | 'hearts' | 'wink-kiss';
+
+function detectEmotion(userText: string, assistantText = ''): EmotionKind {
+  const combined = `${userText} ${assistantText}`.toLowerCase();
+  const userLower = userText.toLowerCase();
+
+  // 1) Grand Finale: 120 finalists / wink & final kiss
+  if (
+    /\b(120\s*finalists?|top\s*120|finalists?|grand\s*finale|final\s*kiss|wink|kiss|champion(?:s|ship)?)\b/i.test(
+      combined
+    ) ||
+    /[💋😘😉]/.test(combined)
+  ) {
+    return 'wink-kiss';
+  }
+
+  // 2) Fun / Joke -> Laugh!
+  if (
+    /\b(laugh|funny|joke|jokes|haha+|hehe+|hoho+|lol+|lmao|comedy|hilarious|silly|funniest|make\s+me\s+smile)\b/i.test(
+      combined
+    ) ||
+    /[😂🤣😄😆😹]/.test(combined)
+  ) {
+    return 'laugh';
+  }
+
+  // 3) Stage win / qualification appreciation -> Hearts!
+  const isNeutralQuestion =
+    /\b(what\s+is|how\s+much|evlo|when\s+is|rule|fee|refund)\b/i.test(userLower) &&
+    !/\b(i\s+won|we\s+won|passed|cleared|qualified|selected|congrat)\b/i.test(userLower);
+
+  if (
+    !isNeutralQuestion &&
+    (/\b(i\s+won|we\s+won|won\s+stage|winner!|passed\s+stage|cleared\s+stage|cleared|qualified|got\s+selected|selected\s+for|congrats|congratulations|proud\s+of\s+you|hurray|bravo|kudos|awesome\s+job|great\s+job|well\s+done|love\s+you|thank\s+you\s+so\s+much)\b/i.test(
+      combined
+    ) ||
+      /[❤️💖💕💗🥰🎉🏆]/.test(combined))
+  ) {
+    return 'hearts';
+  }
+
+  return 'neutral';
+}
+
+const HEARTS_CONFIG = [
+  { id: 1, left: '10%', size: 22, delay: 0, dur: 2.3, color: 'text-rose-400' },
+  { id: 2, left: '22%', size: 16, delay: 0.2, dur: 2.0, color: 'text-pink-400' },
+  { id: 3, left: '34%', size: 28, delay: 0.1, dur: 2.6, color: 'text-red-400' },
+  { id: 4, left: '46%', size: 18, delay: 0.35, dur: 2.1, color: 'text-amber-300' },
+  { id: 5, left: '58%', size: 26, delay: 0.15, dur: 2.5, color: 'text-rose-300' },
+  { id: 6, left: '70%', size: 20, delay: 0.4, dur: 2.2, color: 'text-pink-300' },
+  { id: 7, left: '82%', size: 24, delay: 0.05, dur: 2.4, color: 'text-rose-400' },
+  { id: 8, left: '90%', size: 16, delay: 0.3, dur: 2.0, color: 'text-red-300' },
+  { id: 9, left: '16%', size: 18, delay: 0.55, dur: 2.3, color: 'text-pink-500' },
+  { id: 10, left: '40%', size: 24, delay: 0.65, dur: 2.5, color: 'text-rose-500' },
+  { id: 11, left: '64%', size: 17, delay: 0.5, dur: 2.1, color: 'text-amber-400' },
+  { id: 12, left: '76%', size: 27, delay: 0.7, dur: 2.6, color: 'text-rose-400' },
+];
+
+const SPARKLES_CONFIG = [
+  { id: 1, left: '18%', top: '24%', delay: 0 },
+  { id: 2, left: '78%', top: '20%', delay: 0.15 },
+  { id: 3, left: '28%', top: '60%', delay: 0.3 },
+  { id: 4, left: '72%', top: '58%', delay: 0.45 },
+  { id: 5, left: '50%', top: '16%', delay: 0.25 },
+  { id: 6, left: '88%', top: '42%', delay: 0.35 },
+];
 
 interface SpeechRecognitionResultItem {
   transcript: string;
@@ -156,6 +228,8 @@ Always match the user's language (friendly Indian English, Tanglish, or Tamil).`
 
 const AGENT_VIDEO = '/jarvis/assets/robotics-core.mp4';
 const AGENT_POSTER = '/jarvis/assets/robotics-core-poster.jpg';
+const TRANSFORM_VIDEO = '/seira-transform.mp4';
+const SUPER_ANIMAL_HD = '/seira-super-animal.webp';
 const ANGEL_GIF = '/seira-avatar.gif';
 
 const initialMessage: SeiraMessage = {
@@ -185,14 +259,20 @@ export function SeiraChatWidget() {
   const [groqKey, setGroqKey] = useLocalStorage<string>('groq_api_key', '');
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [draftKey, setDraftKey] = useState('');
-  const [introStage, setIntroStage] = useState<IntroStage>('agent');
+  const [introStage, setIntroStage] = useState<IntroStage>('angel');
   const [introCaption, setIntroCaption] = useState(INTRO_GREETING);
+  const [avatarView, setAvatarView] = useState<AvatarViewMode>('transform');
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [videoMuted, setVideoMuted] = useState(true);
+  const [emotion, setEmotion] = useState<EmotionKind>('neutral');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const transformVideoRef = useRef<HTMLVideoElement>(null);
+  const emotionTimerRef = useRef<number | null>(null);
   const hasPlayedIntroRef = useRef(false);
   const runIdRef = useRef(0);
   const speakRunIdRef = useRef(0);
@@ -208,6 +288,7 @@ export function SeiraChatWidget() {
   const handsFreeRef = useRef(handsFree);
   const autoVoiceRef = useRef(autoVoice);
   const selectedVoiceRef = useRef(selectedVoice);
+  const emotionRef = useRef<EmotionKind>(emotion);
 
   isOpenRef.current = isOpen;
   isLoadingRef.current = isLoading;
@@ -215,6 +296,7 @@ export function SeiraChatWidget() {
   handsFreeRef.current = handsFree;
   autoVoiceRef.current = autoVoice;
   selectedVoiceRef.current = selectedVoice;
+  emotionRef.current = emotion;
 
   const speechSupported = Boolean(getSpeechRecognitionCtor());
 
@@ -234,6 +316,26 @@ export function SeiraChatWidget() {
     if (restartListenTimerRef.current !== null) {
       window.clearTimeout(restartListenTimerRef.current);
       restartListenTimerRef.current = null;
+    }
+    if (emotionTimerRef.current !== null) {
+      window.clearTimeout(emotionTimerRef.current);
+      emotionTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerEmotion = useCallback((kind: EmotionKind, durationMs = 5200) => {
+    if (emotionTimerRef.current !== null) {
+      window.clearTimeout(emotionTimerRef.current);
+      emotionTimerRef.current = null;
+    }
+    setEmotion(kind);
+    emotionRef.current = kind;
+    if (kind !== 'neutral') {
+      emotionTimerRef.current = window.setTimeout(() => {
+        setEmotion('neutral');
+        emotionRef.current = 'neutral';
+        emotionTimerRef.current = null;
+      }, durationMs);
     }
   }, []);
 
@@ -321,9 +423,18 @@ export function SeiraChatWidget() {
         } else {
           utterance.lang = containsTamilScript(chunks[idx]) ? 'ta-IN' : 'en-IN';
         }
-        // Slightly unhurried cadence & warm pitch for natural human delivery
-        utterance.rate = 0.94;
-        utterance.pitch = idx === 0 ? 1.03 : 0.99;
+        // Slightly unhurried cadence & warm pitch tuned to active emotion
+        const curEmotion = emotionRef.current;
+        const activePitchBase =
+          curEmotion === 'laugh'
+            ? 1.14
+            : curEmotion === 'hearts'
+            ? 1.09
+            : curEmotion === 'wink-kiss'
+            ? 1.08
+            : 1.03;
+        utterance.rate = curEmotion === 'laugh' ? 1.02 : 0.94;
+        utterance.pitch = idx === 0 ? activePitchBase : Math.max(0.98, activePitchBase - 0.04);
 
         utterance.onstart = () => {
           if (mySpeakRun !== speakRunIdRef.current) return;
@@ -452,9 +563,16 @@ export function SeiraChatWidget() {
     stopListening();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 
-    setIntroStage('agent');
+    setAvatarView('transform');
+    setEmotion('neutral');
+    emotionRef.current = 'neutral';
+    setIntroStage('angel');
     setIsSpeaking(true);
     isSpeakingRef.current = true;
+    if (transformVideoRef.current) {
+      transformVideoRef.current.currentTime = 0;
+      void transformVideoRef.current.play().catch(() => {});
+    }
 
     const words = INTRO_GREETING.split(' ');
     let index = 1;
@@ -530,10 +648,10 @@ export function SeiraChatWidget() {
       let replyText = '';
       let replyCitations: Citation[] = [];
 
-      // Tier 1: Live /api/jarvis (RAG + hosted Seira-V3 Mistral 7B QLoRA endpoint)
+      // Tier 1: Live /api/jarvis (RAG + hosted Seira LLM endpoint)
       try {
         const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+        const timeoutId = window.setTimeout(() => controller.abort(), 16000);
         const response = await fetch('/api/jarvis', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -567,7 +685,12 @@ export function SeiraChatWidget() {
             { role: 'user', content: question },
           ];
 
-          for (const modelName of ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant']) {
+          for (const modelName of [
+            'openai/gpt-oss-120b',
+            'openai/gpt-oss-20b',
+            'llama-3.3-70b-versatile',
+            'llama-3.1-8b-instant',
+          ]) {
             try {
               const gRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
                 method: 'POST',
@@ -629,10 +752,16 @@ export function SeiraChatWidget() {
         },
       ]);
 
-      // Automatically speak every reply aloud (no Speak button click needed!).
+      // Trigger reactive emotion animation (laugh / stage win hearts / 120 finalist wink & kiss)
+      const detectedEmotion = detectEmotion(question, replyText);
+      if (detectedEmotion !== 'neutral') {
+        triggerEmotion(detectedEmotion, detectedEmotion === 'wink-kiss' ? 6800 : 5600);
+      }
+
+      // Automatically speak every reply aloud (opens SEIRA's animated mouth only while speaking!).
       speakText(replyText);
     },
-    [groqKey, messages, speakText, stopListening]
+    [groqKey, messages, speakText, stopListening, triggerEmotion]
   );
 
   askQuestionRef.current = askQuestion;
@@ -725,66 +854,86 @@ export function SeiraChatWidget() {
   const isAngelVisible = introStage === 'angel' || introStage === 'transition';
 
   return (
-    <div className="fixed right-3 bottom-24 sm:right-4 sm:bottom-6 z-[60] flex flex-col items-end gap-3 pointer-events-none">
+    <div className="fixed right-2 bottom-20 sm:right-4 sm:bottom-5 z-[60] flex flex-col items-end gap-3 pointer-events-none">
       <AnimatePresence>
         {isOpen && (
           <motion.section
             initial={{ opacity: 0, y: 16, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.97 }}
-            className="pointer-events-auto w-[min(92vw,380px)] h-[min(78vh,625px)] flex flex-col overflow-hidden rounded-2xl border border-cyan-500/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur-xl"
+            transition={{ duration: 0.25 }}
+            className={`pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-cyan-500/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur-xl transition-all duration-300 ${
+              isExpanded
+                ? 'w-[min(96vw,900px)] h-[min(93vh,830px)]'
+                : 'w-[min(94vw,470px)] h-[min(86vh,725px)]'
+            }`}
             aria-label="SEIRA voice assistant"
           >
             <header className="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/80 px-3 py-2">
               <div className="flex items-center gap-2 min-w-0">
                 <div
-                  className={`h-9 w-9 shrink-0 overflow-hidden rounded-xl border bg-slate-950 transition-all duration-500 ${
+                  className={`h-10 w-10 shrink-0 overflow-hidden rounded-xl border bg-slate-950 transition-all duration-500 ${
                     isListening
                       ? 'border-rose-400 shadow-[0_0_16px_rgba(251,113,133,0.85)]'
+                      : emotion === 'hearts'
+                      ? 'border-pink-400 shadow-[0_0_18px_rgba(244,114,182,0.85)]'
+                      : emotion === 'wink-kiss'
+                      ? 'border-fuchsia-400 shadow-[0_0_18px_rgba(232,121,249,0.85)]'
+                      : emotion === 'laugh'
+                      ? 'border-yellow-300 shadow-[0_0_18px_rgba(253,224,71,0.85)]'
                       : isSpeaking
-                      ? isAngelVisible
-                        ? 'border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.75)]'
-                        : 'border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.8)]'
-                      : isAngelVisible
-                      ? 'border-amber-400/60'
-                      : 'border-cyan-400/50'
+                      ? 'border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.8)]'
+                      : 'border-amber-400/60'
                   }`}
                 >
                   <img
-                    src={isAngelVisible ? ANGEL_GIF : AGENT_POSTER}
+                    src={avatarView === 'animal' ? SUPER_ANIMAL_HD : ANGEL_GIF}
                     alt="SEIRA avatar"
                     className="h-full w-full object-cover object-center"
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-white">SEIRA</p>
+                  <p className="truncate text-sm font-bold text-white">SEIRA HD</p>
                   <p
                     className={`flex items-center gap-1 text-[10px] ${
                       isListening
                         ? 'text-rose-300'
-                        : isAngelVisible
-                        ? 'text-amber-300'
-                        : 'text-cyan-300'
+                        : emotion === 'hearts'
+                        ? 'text-pink-300'
+                        : emotion === 'wink-kiss'
+                        ? 'text-fuchsia-300'
+                        : emotion === 'laugh'
+                        ? 'text-yellow-300'
+                        : 'text-amber-300'
                     }`}
                   >
                     <Sparkles className="h-3 w-3" />
                     {isListening
                       ? 'Listening...'
-                      : introStage === 'agent'
-                      ? isSpeaking
-                        ? 'Agent speaking...'
-                        : 'Agent ready'
-                      : introStage === 'transition'
-                      ? 'Summoning angel...'
+                      : emotion === 'hearts'
+                      ? 'Stage Winner! ❤️'
+                      : emotion === 'wink-kiss'
+                      ? 'Top 120 Finalists 😉💋'
+                      : emotion === 'laugh'
+                      ? 'Laughing! 😄'
                       : isSpeaking
-                      ? 'Angel speaking...'
+                      ? 'Speaking (mouth active)...'
                       : handsFree
                       ? 'Voice assistant active'
-                      : 'Angel online'}
+                      : 'Angel ↔ Super Animal'}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded((prev) => !prev)}
+                  className="rounded-lg p-1.5 text-cyan-300 hover:bg-slate-800 hover:text-cyan-200"
+                  aria-label={isExpanded ? 'Compact view' : 'Expand HD Cinema view'}
+                  title={isExpanded ? 'Exit HD Cinema view' : 'Expand HD Cinema view'}
+                >
+                  {isExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -889,116 +1038,362 @@ export function SeiraChatWidget() {
             )}
 
             <div className="border-b border-slate-800/80 bg-slate-900/60 p-2.5">
-              <div
-                className={`relative h-[160px] w-full overflow-hidden rounded-xl border transition-all duration-700 ${
+              <motion.div
+                animate={
+                  emotion === 'laugh'
+                    ? { y: [0, -5, 0, -4, 0], rotate: [0, -1, 1, -0.6, 0] }
+                    : isSpeaking
+                    ? { scale: [1, 1.012, 1] }
+                    : { y: 0, rotate: 0, scale: 1 }
+                }
+                transition={
+                  emotion === 'laugh'
+                    ? { duration: 0.65, repeat: Infinity, ease: 'easeInOut' }
+                    : isSpeaking
+                    ? { duration: 0.9, repeat: Infinity, ease: 'easeInOut' }
+                    : { duration: 0.3 }
+                }
+                className={`relative w-full overflow-hidden rounded-xl border bg-slate-950 transition-all duration-500 ${
+                  isExpanded ? 'h-[min(46vh,440px)]' : 'h-[248px]'
+                } ${
                   isListening
-                    ? 'border-rose-400/70 shadow-[0_0_24px_rgba(251,113,133,0.35)]'
-                    : isAngelVisible
-                    ? 'border-amber-400/50 shadow-[0_0_24px_rgba(251,191,36,0.25)]'
-                    : 'border-cyan-400/40 shadow-[0_0_20px_rgba(34,211,238,0.2)]'
+                    ? 'border-rose-400/80 shadow-[0_0_28px_rgba(251,113,133,0.45)]'
+                    : emotion === 'hearts'
+                    ? 'border-pink-400/85 shadow-[0_0_32px_rgba(244,114,182,0.55)]'
+                    : emotion === 'wink-kiss'
+                    ? 'border-fuchsia-400/85 shadow-[0_0_34px_rgba(232,121,249,0.55)]'
+                    : emotion === 'laugh'
+                    ? 'border-yellow-300/85 shadow-[0_0_32px_rgba(253,224,71,0.5)]'
+                    : isSpeaking
+                    ? 'border-amber-300/80 shadow-[0_0_28px_rgba(251,191,36,0.4)]'
+                    : 'border-amber-400/45 shadow-[0_0_22px_rgba(251,191,36,0.22)]'
                 }`}
               >
+                {/* Layer 1: Repeating 1280x720 HD Angel <-> Super Animal Transformation Video */}
                 <video
-                  src={AGENT_VIDEO}
-                  poster={AGENT_POSTER}
+                  ref={transformVideoRef}
+                  src={TRANSFORM_VIDEO}
+                  poster={SUPER_ANIMAL_HD}
                   autoPlay
-                  muted
+                  muted={videoMuted}
                   loop
                   playsInline
                   className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ${
-                    isAngelVisible ? 'scale-90 opacity-0 blur-sm' : 'scale-100 opacity-100'
+                    avatarView === 'transform'
+                      ? 'scale-100 opacity-100'
+                      : 'scale-95 opacity-0 pointer-events-none'
                   }`}
                 />
+
+                {/* Layer 2: Winged Golden Angel GIF */}
                 <img
                   src={ANGEL_GIF}
                   alt="SEIRA winged angel"
-                  className={`absolute inset-0 h-full w-full object-cover transition-all duration-1000 ${
-                    isAngelVisible
-                      ? 'scale-100 opacity-100 blur-0'
-                      : 'scale-110 opacity-0 blur-md'
+                  className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ${
+                    avatarView === 'angel'
+                      ? 'scale-100 opacity-100'
+                      : 'scale-105 opacity-0 pointer-events-none'
                   }`}
                 />
+
+                {/* Layer 3: Full 4-Megapixel (2238x1792) Super Animal HD Portrait */}
+                <img
+                  src={SUPER_ANIMAL_HD}
+                  alt="SEIRA Super Animal 4MP HD"
+                  className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ${
+                    avatarView === 'animal'
+                      ? 'scale-100 opacity-100'
+                      : 'scale-105 opacity-0 pointer-events-none'
+                  }`}
+                />
+
+                {/* Speaking-Only Ambient Aura (strictly off when idle) */}
+                {isSpeaking && (
+                  <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_bottom,rgba(251,191,36,0.24)_0%,transparent_65%)]" />
+                )}
+
+                {/* Emotion Layer A: Stage Win Floating Hearts Burst */}
                 <AnimatePresence>
-                  {introStage === 'transition' && (
+                  {emotion === 'hearts' && (
                     <motion.div
                       initial={{ opacity: 0 }}
-                      animate={{ opacity: [0, 0.9, 0] }}
+                      animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: 0.9 }}
-                      className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(255,250,220,0.95)_0%,rgba(251,191,36,0.5)_45%,transparent_80%)]"
-                    />
+                      className="pointer-events-none absolute inset-0 overflow-hidden"
+                    >
+                      {HEARTS_CONFIG.map((h) => (
+                        <motion.span
+                          key={h.id}
+                          initial={{ y: 20, opacity: 0, scale: 0.6 }}
+                          animate={{
+                            y: isExpanded ? -440 : -260,
+                            opacity: [0, 1, 1, 0],
+                            scale: [0.6, 1.2, 1, 0.7],
+                            x: [0, h.id % 2 === 0 ? 18 : -18, h.id % 2 === 0 ? -12 : 12],
+                          }}
+                          transition={{
+                            duration: h.dur,
+                            delay: h.delay,
+                            repeat: Infinity,
+                            ease: 'easeOut',
+                          }}
+                          style={{ left: h.left, bottom: 16 }}
+                          className={`absolute ${h.color} drop-shadow-[0_0_10px_rgba(251,113,133,0.9)]`}
+                        >
+                          <Heart style={{ width: h.size, height: h.size }} className="fill-current" />
+                        </motion.span>
+                      ))}
+                      <div className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full border border-pink-300/80 bg-rose-950/85 px-3.5 py-1 text-xs font-extrabold tracking-wide text-pink-100 shadow-lg whitespace-nowrap">
+                        🎉 Stage Winner! Proud of You ❤️
+                      </div>
+                    </motion.div>
                   )}
                 </AnimatePresence>
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-transparent px-2.5 py-2">
+
+                {/* Emotion Layer B: Laughing Sparkles & Joy Badge */}
+                <AnimatePresence>
+                  {emotion === 'laugh' && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="pointer-events-none absolute inset-0 overflow-hidden"
+                    >
+                      {SPARKLES_CONFIG.map((s) => (
+                        <motion.span
+                          key={s.id}
+                          animate={{ scale: [0.6, 1.35, 0.6], opacity: [0.3, 1, 0.3], rotate: [0, 25, 0] }}
+                          transition={{ duration: 0.7, delay: s.delay, repeat: Infinity }}
+                          style={{ left: s.left, top: s.top }}
+                          className="absolute text-xl drop-shadow-[0_0_10px_rgba(253,224,71,0.95)]"
+                        >
+                          ✨
+                        </motion.span>
+                      ))}
+                      <div className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full border border-yellow-300/80 bg-amber-950/85 px-3.5 py-1 text-xs font-extrabold text-yellow-100 shadow-lg whitespace-nowrap">
+                        😄 Ha ha ha! That&apos;s fun!
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Emotion Layer C: Top 120 Finalists Wink + Flying Kiss */}
+                <AnimatePresence>
+                  {emotion === 'wink-kiss' && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-t from-fuchsia-950/40 via-transparent to-amber-950/20"
+                    >
+                      {/* Animated Wink Badge */}
+                      <motion.div
+                        initial={{ scale: 0.6, opacity: 0 }}
+                        animate={{ scale: [0.9, 1.12, 1], opacity: 1 }}
+                        transition={{ duration: 0.45 }}
+                        className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full border border-fuchsia-300/90 bg-fuchsia-950/90 px-4 py-1 text-xs font-extrabold tracking-wide text-fuchsia-100 shadow-[0_0_24px_rgba(232,121,249,0.75)] whitespace-nowrap"
+                      >
+                        🏆 Top 120 Finalists! 😉💋
+                      </motion.div>
+
+                      {/* Giant Playful Wink & Kiss Avatar Pulse */}
+                      <motion.div
+                        initial={{ scale: 0.4, opacity: 0, rotate: -10 }}
+                        animate={{ scale: [0.8, 1.15, 1], opacity: [0, 1, 1], rotate: [-8, 6, -4] }}
+                        transition={{ duration: 0.9, repeat: Infinity, repeatDelay: 1.1 }}
+                        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
+                      >
+                        <div className="flex items-center gap-3 rounded-full border border-fuchsia-200/70 bg-slate-950/75 px-5 py-2 backdrop-blur-md shadow-[0_0_32px_rgba(232,121,249,0.6)]">
+                          <span className="text-3xl sm:text-4xl">😉</span>
+                          <span className="text-3xl sm:text-4xl">💋</span>
+                        </div>
+                      </motion.div>
+
+                      {/* Flying Blown Kiss Arc */}
+                      <motion.span
+                        initial={{ x: 0, y: 0, scale: 0.5, opacity: 0 }}
+                        animate={{
+                          x: [0, 60, 130],
+                          y: [0, -35, -75],
+                          scale: [0.5, 1.45, 0.9],
+                          opacity: [0, 1, 0],
+                        }}
+                        transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }}
+                        className="absolute left-1/2 top-1/2 text-4xl drop-shadow-[0_0_16px_rgba(244,114,182,0.95)]"
+                      >
+                        💋
+                      </motion.span>
+                      <motion.span
+                        initial={{ x: 0, y: 0, scale: 0.4, opacity: 0 }}
+                        animate={{
+                          x: [0, -55, -115],
+                          y: [0, -40, -90],
+                          scale: [0.4, 1.25, 0.7],
+                          opacity: [0, 1, 0],
+                        }}
+                        transition={{ duration: 1.9, delay: 0.35, repeat: Infinity, ease: 'easeOut' }}
+                        className="absolute left-1/2 top-1/2 text-2xl drop-shadow-[0_0_12px_rgba(251,113,133,0.95)]"
+                      >
+                        💖
+                      </motion.span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Top-right Video Sound Button (plays transformation video audio if unmuted) */}
+                {avatarView === 'transform' && (
+                  <button
+                    type="button"
+                    onClick={() => setVideoMuted((m) => !m)}
+                    className="pointer-events-auto absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-amber-100 backdrop-blur-sm hover:bg-slate-900"
+                    title={videoMuted ? 'Unmute transformation video sound' : 'Mute transformation video sound'}
+                  >
+                    {videoMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3 text-amber-300" />}
+                    {videoMuted ? 'Video Audio' : 'Sound ON'}
+                  </button>
+                )}
+
+                {/* Reactive Mouth / Lip-Sync Bar (OPENS ONLY WHEN SEIRA SPEAKS, closes when silent!) */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-transparent px-2.5 py-2">
                   <div className="flex items-center gap-1.5">
                     <span
                       className={`h-2 w-2 rounded-full ${
                         isListening
                           ? 'bg-rose-400 shadow-[0_0_8px_#fb7185] animate-ping'
-                          : isAngelVisible
-                          ? 'bg-amber-300 shadow-[0_0_8px_#fcd34d]'
+                          : isSpeaking
+                          ? 'bg-amber-300 shadow-[0_0_10px_#fcd34d] animate-pulse'
                           : 'bg-cyan-300 shadow-[0_0_8px_#67e8f9]'
-                      } ${isSpeaking && !isListening ? 'animate-pulse' : ''}`}
+                      }`}
                     />
                     <span className="text-[10px] font-bold tracking-wider text-white uppercase">
                       {isListening
                         ? 'Listening'
-                        : introStage === 'agent'
-                        ? 'SEIRA Agent'
-                        : introStage === 'transition'
-                        ? 'Summoning Angel'
-                        : 'SEIRA Angel'}
+                        : avatarView === 'transform'
+                        ? 'HD Loop'
+                        : avatarView === 'angel'
+                        ? 'SEIRA Angel'
+                        : 'Super Animal 4MP'}
                     </span>
-                    {(isSpeaking || isListening) && (
-                      <span className="ml-1 inline-flex items-end gap-[2px] h-3">
-                        <span
-                          className={`w-[2px] h-2 animate-bounce rounded ${
-                            isListening ? 'bg-rose-300' : 'bg-cyan-300'
-                          }`}
-                        />
-                        <span
-                          className={`w-[2px] h-3 animate-bounce rounded ${
-                            isListening ? 'bg-rose-400' : 'bg-amber-300'
-                          }`}
-                          style={{ animationDelay: '100ms' }}
-                        />
-                        <span
-                          className={`w-[2px] h-1.5 animate-bounce rounded ${
-                            isListening ? 'bg-rose-300' : 'bg-cyan-300'
-                          }`}
-                          style={{ animationDelay: '200ms' }}
-                        />
-                      </span>
+                  </div>
+
+                  {/* Centered Animated Mouth (closed thin line when silent, opens when chatting/speaking!) */}
+                  <div
+                    className={`flex items-center justify-center rounded-full border px-3 py-1 transition-all duration-200 ${
+                      isSpeaking
+                        ? emotion === 'laugh'
+                          ? 'border-yellow-300/90 bg-amber-950/80 shadow-[0_0_14px_rgba(253,224,71,0.75)]'
+                          : 'border-amber-300/80 bg-slate-950/85 shadow-[0_0_14px_rgba(251,191,36,0.65)]'
+                        : 'border-white/15 bg-slate-950/65'
+                    }`}
+                    title={isSpeaking ? 'Speaking — mouth animated' : 'Idle — mouth closed'}
+                  >
+                    {isSpeaking ? (
+                      <div className="flex items-center gap-[3px] h-4">
+                        {[0, 1, 2, 3, 4, 5, 6].map((idx) => (
+                          <motion.span
+                            key={idx}
+                            animate={{
+                              height:
+                                emotion === 'laugh'
+                                  ? [6, 15, 4, 16, 6]
+                                  : [4, idx % 2 === 0 ? 15 : 11, 5, idx === 3 ? 16 : 9, 4],
+                            }}
+                            transition={{
+                              duration: emotion === 'laugh' ? 0.34 : 0.45,
+                              delay: idx * 0.05,
+                              repeat: Infinity,
+                              ease: 'easeInOut',
+                            }}
+                            className={`w-[3px] rounded-full ${
+                              emotion === 'laugh'
+                                ? 'bg-yellow-300'
+                                : emotion === 'hearts'
+                                ? 'bg-pink-300'
+                                : emotion === 'wink-kiss'
+                                ? 'bg-fuchsia-300'
+                                : idx === 3
+                                ? 'bg-amber-300'
+                                : 'bg-cyan-300'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="h-[2px] w-10 rounded-full bg-slate-400/70" />
                     )}
                   </div>
-                  {introStage === 'agent' ? (
+
+                  <button
+                    type="button"
+                    onClick={toggleHandsFree}
+                    className={`pointer-events-auto rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                      handsFree
+                        ? 'border-rose-400/70 bg-rose-500/25 text-rose-100 hover:bg-rose-500/35'
+                        : 'border-amber-300/40 bg-slate-950/75 text-amber-200 hover:bg-slate-900'
+                    }`}
+                  >
+                    {handsFree ? 'Hands-free ON' : 'Voice mode'}
+                  </button>
+                </div>
+              </motion.div>
+
+              {/* View & Live Emotion Demo Controls */}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
+                <div className="flex items-center gap-1">
+                  {(['transform', 'angel', 'animal'] as AvatarViewMode[]).map((mode) => (
                     <button
+                      key={mode}
                       type="button"
-                      onClick={skipToAngel}
-                      className="pointer-events-auto rounded-md border border-white/20 bg-slate-950/70 px-2 py-0.5 text-[10px] font-medium text-cyan-200 hover:bg-slate-900"
-                    >
-                      Show angel
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={toggleHandsFree}
-                      className={`pointer-events-auto rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                        handsFree
-                          ? 'border-rose-400/70 bg-rose-500/25 text-rose-100 hover:bg-rose-500/35'
-                          : 'border-amber-300/40 bg-slate-950/75 text-amber-200 hover:bg-slate-900'
+                      onClick={() => setAvatarView(mode)}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                        avatarView === mode
+                          ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60'
+                          : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
                       }`}
                     >
-                      {handsFree ? 'Hands-free ON' : 'Voice mode'}
+                      {mode === 'transform' ? 'Loop Transform' : mode === 'angel' ? 'Angel' : 'Super Animal'}
                     </button>
-                  )}
+                  ))}
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerEmotion('laugh', 4200);
+                      speakText('Ha ha ha! That is so funny! I love chatting with you!', { force: true });
+                    }}
+                    className="inline-flex items-center gap-0.5 rounded-md border border-yellow-400/40 bg-yellow-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-yellow-200 hover:bg-yellow-500/25"
+                    title="Preview laugh reaction"
+                  >
+                    <Smile className="h-3 w-3" /> Laugh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerEmotion('hearts', 4800);
+                      speakText('Congratulations! You won this stage! I am so proud of you!', { force: true });
+                    }}
+                    className="inline-flex items-center gap-0.5 rounded-md border border-pink-400/40 bg-pink-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-pink-200 hover:bg-pink-500/25"
+                    title="Preview stage-win hearts"
+                  >
+                    <Heart className="h-3 w-3" /> Hearts
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerEmotion('wink-kiss', 5500);
+                      speakText('Congratulations to our Top 120 Finalists! Sending you a big wink and final kiss!', {
+                        force: true,
+                      });
+                    }}
+                    className="inline-flex items-center gap-0.5 rounded-md border border-fuchsia-400/40 bg-fuchsia-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-fuchsia-200 hover:bg-fuchsia-500/25"
+                    title="Preview Top 120 Finalists wink & kiss"
+                  >
+                    😉💋 Kiss
+                  </button>
                 </div>
               </div>
-              {introStage === 'agent' && (
-                <p className="mt-1.5 text-[11px] leading-snug text-cyan-100/90" aria-live="polite">
-                  {introCaption}
-                </p>
-              )}
+
               {voiceStatus && (
                 <p className="mt-1 text-[10px] text-rose-200/90" aria-live="polite">
                   {voiceStatus}
